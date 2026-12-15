@@ -1,0 +1,61 @@
+# e2e 测试范围
+
+每个文件对应一类场景。两位数字前缀只表示阅读顺序，与执行顺序无关——Playwright 并行跑。
+
+| 文件                             | 覆盖范围                                                                                 |
+| -------------------------------- | ---------------------------------------------------------------------------------------- |
+| `01-app-shell.spec.ts`           | 窗口骨架、空态、管理员提示、按钮初始状态、添加链接快捷填入、使用说明弹窗页签、对话框宽度 |
+| `02-create-and-group.spec.ts`    | 通过界面创建真实 Junction、同 Source 一对多合并（rowspan / 链接数 / 同源预填）           |
+| `03-validate-and-delete.spec.ts` | 状态校验（目标失效 / 恢复正常 / 链接不存在）、普通目录拒绝删除、删除链接保留 Source      |
+| `04-export-import.spec.ts`       | 全量导出与增量导入合并（`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE` 测试缝）、旧格式拒绝       |
+
+## 01-app-shell.spec.ts
+
+验证启动骨架与空库：
+
+- 加载后显示标题「符号链接管理器」与空态文案「暂无链接记录，点击“添加链接”创建」
+- 管理员提示按环境显示两种固定文案之一；非管理员时 `以管理员身份重启` 按钮存在，管理员时不存在
+- 按钮初始状态：`打开链接` / `删除链接` 禁用，其余可用
+- 状态栏显示 `共 0 个 Source · 0 条链接`、正常 0、异常 0
+- `使用说明` 打开居中弹窗，宽度为可用宽度 90%；5 个横向页签（`快速上手` / `创建链接` / `链接类型` / `注意事项` / `状态说明`），默认选中 `快速上手`，逐个点击切换并显示对应面板，点 `关闭` 后消失
+- `添加链接` 对话框：Source 为空时 `填入最后一段` 禁用；填 Source `D:\skills-hub\modern-web-guidance\skills\modern-web-guidance` 点按钮 → 链接名称变 `modern-web-guidance`、完整 Target 预览同步；覆盖已有名称；带引号 / 尾斜杠 / 正斜杠的 Source 同样取最后一段；Source 改为 `D:\` 时按钮禁用；取消关闭不创建记录
+- 添加链接对话框宽度为可用宽度（窗口宽度 − 32px）的 90%（误差 ≤ 1.5px）；用 `BrowserWindow.setSize` 拉宽主窗口后宽度同步放大；取消关闭后恢复窗口尺寸
+
+## 02-create-and-group.spec.ts
+
+验证创建 Junction 与 Source 合并：
+
+- 在 `slot.base` 下建临时 Source 目录与链接父目录，通过 `添加链接` 对话框创建 `link-a`（自动类型 → Junction）
+- 行状态 `正常`，类型 `目录联接`；Source 列 `rowspan="1"`，不显示链接数徽标
+- hover Source 单元格后点右侧 `+` 图标按钮（`title` / `aria-label` 为 `添加同源链接`），Source 预填；再创建 `link-b`
+- 两行记录只有一个 Source 单元格（`rowspan="2"`，不显示链接数徽标），状态栏 `共 1 个 Source · 2 条链接`，两行 Target 分别正确
+
+## 03-validate-and-delete.spec.ts
+
+验证状态变化与安全删除（各用例使用独立临时目录，结束前清理记录）：
+
+- 删除 Source 后刷新 → `目标失效`；恢复 Source 后刷新 → `正常`；手动删除 Target 后刷新 → `链接不存在`；选中后删除走 ConfirmBubble，确认按钮为 `删除记录`，行消失
+- 用普通目录替换 Target → 刷新显示 `不是链接`；执行删除 → 顶部 Alert 出现 `安全保护`，记录仍在；清理普通目录后刷新 → `链接不存在`，再删除记录
+- 删除真实 Junction → 行消失、Target 路径不存在、Source 内文件仍在
+
+## 04-export-import.spec.ts
+
+验证全量导出、增量导入合并与旧格式下线（`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE` 绕过系统对话框）：
+
+- 首轮导入新格式 JSON（三条同 Source 的 Junction 记录）→ 三行、Source 合并 `rowspan="3"`、状态栏 `共 1 个 Source · 3 条链接`
+- 点击 `全量导出` → 文件为 `format: mklink-manager-links` / `version: 1`，`links` 为三条登记字段且不含 `id`
+- 覆盖导入文件再次 `增量导入`（一致、同源改元数据、同 Target 异源冲突、新 Target、空 Target 无效各一条）→ 四行、两个 Source（`rowspan="3"` + 新 Source）、冲突保留本地并在顶部 Alert 提示
+- 旧 `symlinks.json`（`{ symlinks: [...] }`）被拒绝，顶部 Alert 提示「文件格式不受支持」，数据库不变
+- 结束时关闭实例并清理临时目录（手动 launch，不经过 slot）
+
+## 约定
+
+- 用例一律 `import { test, expect } from "./fixtures"`：实例按 spec 文件复用，换文件时自动关旧实例并删数据目录
+- 启动耗时不计入用例 timeout（slot fixture 自带 15s 预算）
+- 需要「关闭再打开」时用 `slot.relaunch()`，不要自己 launch；重启后通过 `slot.page` 取新页面
+- 数据建在 `slot.base` 下，随实例销毁自动清理，用例结束不需要手动 rm（手动 launch 的 04 例外，`try / finally` 关闭并清理）
+- 用例标题与结果由 fixtures 自动写入 `mkl.log`（`▶` / `✓ 通过` / `✗`）
+- 共用函数在 `e2e-helper.ts`（`e2eEnv` / `makeWorkdir` / `launchApp` / `createLinkInUi`），日志在 `e2e-logger.ts`
+- 定位器一律语义化，名称用 `exact: true`；动态文案用锚定正则并注释理由
+- e2e 以普通权限运行：真实 Junction 必测；符号链接创建需管理员或开发者模式，不作为 e2e 的硬性断言
+- 用例覆盖范围变化后，同步更新本文件对应章节

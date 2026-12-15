@@ -1,0 +1,42 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { createLinkInUi } from "./e2e-helper";
+import { expect, test } from "./fixtures";
+
+test("创建 Junction 并按同 Source 合并为一组", async ({ slot }) => {
+  const { page } = slot;
+  const source = join(slot.base, "source-a");
+  const linksDir = join(slot.base, "links");
+  mkdirSync(source, { recursive: true });
+  mkdirSync(linksDir, { recursive: true });
+
+  await createLinkInUi(page, source, linksDir, "link-a");
+  await expect(page.getByTestId("link-row")).toHaveCount(1);
+  const firstRow = page.getByTestId("link-row").first();
+  await expect(firstRow.getByText("正常", { exact: true })).toBeVisible();
+  await expect(firstRow).toContainText("目录联接");
+  const sourceCell = page.getByTestId("source-cell");
+  await expect(sourceCell).toHaveCount(1);
+  await expect(sourceCell).toHaveAttribute("rowspan", "1");
+  await expect(sourceCell).not.toContainText("条链接");
+
+  await sourceCell.hover();
+  await page.getByRole("button", { name: "添加同源链接", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "添加链接", exact: true });
+  await expect(dialog.getByLabel("Source 路径", { exact: true })).toHaveValue(source);
+  await dialog.getByLabel("Target 父文件夹", { exact: true }).fill(linksDir);
+  await dialog.getByLabel("链接名称", { exact: true }).fill("link-b");
+  await dialog.getByRole("button", { name: "创建", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await expect(page.getByTestId("link-row")).toHaveCount(2);
+  await expect(page.getByTestId("source-cell")).toHaveCount(1);
+  await expect(page.getByTestId("source-cell")).toHaveAttribute("rowspan", "2");
+  await expect(page.getByTestId("source-cell")).not.toContainText("条链接");
+  await expect(page.getByTestId("source-cell")).toContainText(source);
+  await expect(page.getByTestId("status-bar")).toContainText("共 1 个 Source · 2 条链接");
+
+  const rows = page.getByTestId("link-row");
+  await expect(rows.nth(0)).toContainText(join(linksDir, "link-a"));
+  await expect(rows.nth(1)).toContainText(join(linksDir, "link-b"));
+});

@@ -1,0 +1,42 @@
+# 符号链接管理器 mklink-manager
+
+Windows 11 下管理 `mklink`（目录联接 Junction 与符号链接）的桌面工具：维护「Source（真实数据）→ Target（链接路径）」记录，创建、校验、打开与安全删除链接。
+
+## 功能
+
+- 同一 Source 对应多个 Target 时，表格中 Source 列合并为一格（Source ↔ Target 一对多）
+- 添加目录联接 / 目录符号链接 / 文件符号链接（自动规则：本地文件夹用 Junction，网络路径与文件用符号链接）
+- 启动加载并校验 7 种状态：正常 / 目标失效 / 链接不存在 / 不是链接 / 链接异常 / 记录不一致 / 记录无效
+- 安全删除：只删符号链接 / 目录联接本身，不删 Source 内容；普通目录与其他重解析点拒绝删除
+- 打开链接、在资源管理器中显示、复制路径、右键菜单、双击 / Enter 打开、Delete 删除
+- 管理员状态提示与「以管理员身份重启」
+- 使用说明弹窗；支持全量导出 / 增量导入链接记录（JSON，按 Target 合并）
+
+## 数据
+
+链接记录保存在本机 SQLite：`%APPDATA%\mklink-manager\mkl.db`。卸载应用不会删除数据。
+
+开发模式数据写在项目根 `mkl-data/mkl.db`（不入库）。
+
+## 使用
+
+从 `release/Mklink Manager Setup x.y.z.exe` 安装后直接运行，无需额外配置。
+
+## 开发
+
+```bash
+pnpm install
+pnpm dev
+```
+
+打包安装程序：
+
+```bash
+pnpm release
+```
+
+工程约定、命令清单、日志与 e2e 说明见 [AGENTS.md](./AGENTS.md)，设计与决策见 [mklink-manager起步方案.md](./mklink-manager起步方案.md)。
+
+## License
+
+GPL-3.0
