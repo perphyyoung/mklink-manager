@@ -138,3 +138,18 @@ test("添加链接对话框宽度为可用宽度的 90% 并随窗口变化", asy
     BrowserWindow.getAllWindows()[0]?.setSize(1000, 680);
   });
 });
+
+test("添加链接对话框点击遮罩与 Esc 不关闭，只能点按钮关闭", async ({ slot }) => {
+  const { page } = slot;
+  await page.getByRole("button", { name: "添加链接", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "添加链接", exact: true });
+  await expect(dialog).toBeVisible();
+  const box = await dialog.boundingBox();
+  if (!box) throw new Error("添加链接对话框不可见");
+  await page.mouse.click(Math.max(1, box.x - 8), Math.max(1, box.y + 8));
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});

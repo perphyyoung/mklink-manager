@@ -237,7 +237,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 - **错误区**：主进程 / 纯函数校验错误显示在表单内，不弹多个 MessageBox。
 - **提交**：添加先调 `links:checkCreate`，确认后调 `links:create`；编辑先调 `links:checkUpdate`，确认后调 `links:update`。有 `errors` 留在表单显示；有 `warnings` 弹警告确认 Modal（列出全部警告原因）；成功关闭对话框并更新列表（添加并入同 Source 组，编辑替换原行并保持选中，Toast 分别为 `已创建链接` / `已更新链接`）；失败保留表单并显示错误。
 - 编辑保存按第 4.3 节规则同步调整实际链接与数据库记录；不修改 `createTime`。
-- 按钮随模式为 `创建` / `保存` 或 `取消`；点击遮罩不关闭；Esc 等同取消。
+- 按钮随模式为 `创建` / `保存` 或 `取消`；点击遮罩与按 Esc 均不关闭，只能显式点击 `关闭` / `取消`（或保存成功后自动关闭）。
 
 ### 5.3 弹窗与反馈选型（按 design.md）
 

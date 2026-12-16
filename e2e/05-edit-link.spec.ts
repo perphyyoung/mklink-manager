@@ -22,6 +22,12 @@ test("右键编辑链接：预填、改名与改 Source、目标占用校验", a
   await row.dblclick();
   const dialog = page.getByRole("dialog", { name: "编辑链接", exact: true });
   await expect(dialog).toBeVisible();
+  const box = await dialog.boundingBox();
+  if (!box) throw new Error("编辑链接对话框不可见");
+  await page.mouse.click(Math.max(1, box.x - 8), Math.max(1, box.y + 8));
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("Source 路径", { exact: true })).toHaveValue(sourceA);
   await expect(dialog.getByLabel("Target 父文件夹", { exact: true })).toHaveValue(linksDir);
   await expect(dialog.getByLabel("链接名称", { exact: true })).toHaveValue("edit-a");

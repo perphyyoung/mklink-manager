@@ -21,6 +21,7 @@
 - `使用说明` 打开居中弹窗，宽度为可用宽度 90%；5 个横向页签（`快速上手` / `创建链接` / `链接类型` / `注意事项` / `状态说明`），默认选中 `快速上手`，逐个点击切换并显示对应面板，点 `关闭` 后消失
 - `添加链接` 对话框：Source 为空时 `填入最后一段` 禁用；填 Source `D:\skills-hub\modern-web-guidance\skills\modern-web-guidance` 点按钮 → 链接名称变 `modern-web-guidance`、完整 Target 预览同步；覆盖已有名称；带引号 / 尾斜杠 / 正斜杠的 Source 同样取最后一段；Source 改为 `D:\` 时按钮禁用；取消关闭不创建记录
 - 添加链接对话框宽度为可用宽度（窗口宽度 − 32px）的 90%（误差 ≤ 1.5px）；用 `BrowserWindow.setSize` 拉宽主窗口后宽度同步放大；取消关闭后恢复窗口尺寸
+- 点击弹窗外遮罩区域与按 `Escape` 均不关闭添加链接对话框，点 `关闭` 按钮后消失
 
 ## 02-create-and-group.spec.ts
 
@@ -56,7 +57,7 @@
 
 验证双击行 / 右键「编辑链接」（复用添加链接对话框）：
 
-- 创建真实 Junction（`edit-a`）后双击行：弹窗标题「编辑链接」、提交按钮 `保存`；Source / Target 父文件夹 / 链接名称 / 类型（`junction`）/ 完整 Target 预览均正确预填
+- 创建真实 Junction（`edit-a`）后双击行：弹窗标题「编辑链接」、提交按钮 `保存`；Source / Target 父文件夹 / 链接名称 / 类型（`junction`）/ 完整 Target 预览均正确预填；点击遮罩与按 `Escape` 均不关闭
 - 同时修改 Source 为另一个目录、链接名称改为 `edit-b` 并保存：弹窗关闭、旧 Target 不存在、新 Target 存在、行状态 `正常`、Source 分组显示新 Source
 - 再次通过右键首项 `编辑链接` 打开，把链接名称改为已存在的普通目录 `occupied`：弹窗保持打开并显示 `Target 已存在`，取消后原记录与链接不变
 

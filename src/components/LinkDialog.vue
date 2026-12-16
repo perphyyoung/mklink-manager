@@ -182,10 +182,7 @@ async function continueSave(): Promise<void> {
 </script>
 
 <template>
-  <div
-    class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4"
-    @click.self="closeDialog"
-  >
+  <div class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4">
     <div
       role="dialog"
       aria-modal="true"
