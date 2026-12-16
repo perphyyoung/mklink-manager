@@ -55,6 +55,22 @@ export interface CreatedLinkInfo {
   actualTarget: string;
 }
 
+export interface UpdateLinkOsInput extends CreateInput {
+  oldTargetPath: string;
+  oldSourcePath: string;
+  oldKind: LinkKind;
+}
+
+interface RawCheckPayload {
+  ok: boolean;
+  errors: string | string[];
+  warnings: CreateWarning | CreateWarning[];
+  resolvedKind?: LinkKind | null;
+  sourceType?: LinkType | null;
+  sourcePath?: string | null;
+  targetPath?: string | null;
+}
+
 function toArray<T>(value: T | T[] | null | undefined): T[] {
   if (value === null || value === undefined) return [];
   return Array.isArray(value) ? value : [value];
@@ -192,19 +208,7 @@ export async function getIsAdmin(): Promise<boolean> {
   return payload.isAdmin;
 }
 
-export async function checkCreate(input: CreateInput): Promise<CreateCheckResult> {
-  const payload = await runPs<{
-    ok: boolean;
-    errors: string | string[];
-    warnings: CreateWarning | CreateWarning[];
-    resolvedKind?: LinkKind | null;
-    sourceType?: LinkType | null;
-  }>({
-    op: "checkCreate",
-    sourcePath: input.sourcePath,
-    targetPath: input.targetPath,
-    kind: input.kind,
-  });
+function toCheckResult(payload: RawCheckPayload): CreateCheckResult {
   return {
     ok: Boolean(payload.ok),
     errors: toArray(payload.errors).map((item) => String(item)),
@@ -214,7 +218,32 @@ export async function checkCreate(input: CreateInput): Promise<CreateCheckResult
     })),
     resolvedKind: payload.resolvedKind ?? undefined,
     sourceType: payload.sourceType ?? undefined,
+    sourcePath: payload.sourcePath ?? undefined,
+    targetPath: payload.targetPath ?? undefined,
   };
+}
+
+export async function checkCreate(input: CreateInput): Promise<CreateCheckResult> {
+  const payload = await runPs<RawCheckPayload>({
+    op: "checkCreate",
+    sourcePath: input.sourcePath,
+    targetPath: input.targetPath,
+    kind: input.kind,
+  });
+  return toCheckResult(payload);
+}
+
+export async function checkUpdate(
+  input: CreateInput & { oldTargetPath: string },
+): Promise<CreateCheckResult> {
+  const payload = await runPs<RawCheckPayload>({
+    op: "checkUpdate",
+    sourcePath: input.sourcePath,
+    targetPath: input.targetPath,
+    kind: input.kind,
+    oldTargetPath: input.oldTargetPath,
+  });
+  return toCheckResult(payload);
 }
 
 function toFriendlyError(error: unknown): string {
@@ -255,6 +284,24 @@ export async function createLink(input: CreateInput): Promise<CreatedLinkInfo> {
     return payload;
   } catch (error) {
     log.error(`[link-ops] 创建失败：${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(toFriendlyError(error), { cause: error });
+  }
+}
+
+export async function updateLink(input: UpdateLinkOsInput): Promise<CreatedLinkInfo> {
+  try {
+    const payload = await runPs<CreatedLinkInfo>({
+      op: "update",
+      sourcePath: input.sourcePath,
+      targetPath: input.targetPath,
+      kind: input.kind,
+      oldTargetPath: input.oldTargetPath,
+      oldSourcePath: input.oldSourcePath,
+      oldKind: input.oldKind,
+    });
+    return payload;
+  } catch (error) {
+    log.error(`[link-ops] 编辑失败：${error instanceof Error ? error.message : String(error)}`);
     throw new Error(toFriendlyError(error), { cause: error });
   }
 }

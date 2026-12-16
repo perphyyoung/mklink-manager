@@ -41,6 +41,7 @@ Electron 45 · electron-vite 6 · Vue 3 + TypeScript 6 · Tailwind CSS 4 · node
 - 数据目录优先级：`MKL_DATA_DIR` 环境变量 > `--mkl-data-dir` 参数 > dev 项目 `mkl-data/` 或 release `userData`；数据库打开失败时弹错误框（含数据目录与数据库路径）后退出
 - 数据库：`<data>/mkl.db`（WAL，`node:sqlite`）；损坏时备份为 `mkl.db.broken-<时间戳>` 并从空库启动
 - 记录导出 / 增量导入：`links:export` 导出全部登记记录到版本化 JSON（`mklink-manager-links` v1）；`links:import` 解析同格式文件并按 Target 合并（新增 / 同源元数据更新 / 一致跳过 / 异源冲突保留本地 / 无效跳过）；不再兼容旧 `symlinks.json`；e2e 用 `MKL_EXPORT_FILE` / `MKL_IMPORT_FILE` 指定路径，不弹系统对话框
+- 编辑链接：右键首项打开复用对话框（`LinkDialog`）；`links:checkUpdate` / `links:update` 同时校验并调整实际链接与数据库记录；`NotLink` / `BadLink` 拒绝编辑；`Missing` / `Invalid` 按新值创建；新 Target 被占用或与其他记录冲突时拒绝；写库失败尝试磁盘回滚
 
 ## 日志
 

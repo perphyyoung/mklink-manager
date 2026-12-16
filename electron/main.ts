@@ -5,15 +5,22 @@ import { isDevRuntime, log, logPath } from "./logger";
 import { openDatabase, type DbStore, type NewLinkInput } from "./db";
 import {
   checkCreate,
+  checkUpdate,
   createLink,
   deleteLink as deleteLinkInOs,
   elevate,
   getIsAdmin,
   inspectLinks,
+  updateLink as updateLinkInOs,
   type InspectItemResult,
 } from "./link-ops";
 import { dataDirArg, dataDirFromArgs, quoteArg } from "../src/lib/launch-args";
-import { buildExportPayload, parseTransferFile, serializeTransferFile } from "../src/lib/transfer";
+import {
+  buildExportPayload,
+  parseTransferFile,
+  serializeTransferFile,
+  sourcesEquivalent,
+} from "../src/lib/transfer";
 import { linkStateText } from "../src/lib/state";
 import type {
   AppInfo,
@@ -27,6 +34,7 @@ import type {
   LinkStateCode,
   LinkView,
   PickMode,
+  UpdateInput,
 } from "../src/lib/types";
 
 const isDefaultApp = process.defaultApp === true;
@@ -95,6 +103,11 @@ function assertCreateInput(value: unknown): CreateInput {
     throw new Error("无效的链接类型。");
   }
   return { sourcePath, targetPath, kind: kind as LinkKindChoice };
+}
+
+function assertUpdateInput(value: unknown): UpdateInput {
+  if (value === null || typeof value !== "object") throw new Error("无效的编辑参数。");
+  return { id: assertIdInput(value), ...assertCreateInput(value) };
 }
 
 function buildView(record: LinkRecord, result: InspectItemResult | undefined): LinkView {
@@ -210,6 +223,101 @@ handleIpc("links:create", async (value: unknown): Promise<LinkView> => {
     stateText: linkStateText(created.state),
     message: created.message,
     actualTarget: created.actualTarget,
+  };
+});
+
+handleIpc("links:checkUpdate", async (value: unknown): Promise<CreateCheckResult> => {
+  const input = assertUpdateInput(value);
+  const existing = requireStore().getLink(input.id);
+  if (!existing) throw new Error("记录不存在。");
+  return checkUpdate({
+    sourcePath: input.sourcePath,
+    targetPath: input.targetPath,
+    kind: input.kind,
+    oldTargetPath: existing.targetPath,
+  });
+});
+
+handleIpc("links:update", async (value: unknown): Promise<LinkView> => {
+  const input = assertUpdateInput(value);
+  const db = requireStore();
+  const existing = db.getLink(input.id);
+  if (!existing) throw new Error("记录不存在。");
+  const precheck = await checkUpdate({
+    sourcePath: input.sourcePath,
+    targetPath: input.targetPath,
+    kind: input.kind,
+    oldTargetPath: existing.targetPath,
+  });
+  if (!precheck.ok) throw new Error(precheck.errors.join("\n"));
+  const newSource = precheck.sourcePath;
+  const newTarget = precheck.targetPath;
+  const newKind = precheck.resolvedKind;
+  const newType = precheck.sourceType;
+  if (!newSource || !newTarget || !newKind || !newType) {
+    throw new Error("无法解析编辑后的链接信息。");
+  }
+  const conflict = db.getLinkByTarget(newTarget);
+  if (conflict && conflict.id !== existing.id) {
+    throw new Error(`该 Target 已有记录：${newTarget}`);
+  }
+  const sameTarget = newTarget.toLowerCase() === existing.targetPath.toLowerCase();
+  if (
+    sameTarget &&
+    sourcesEquivalent(existing.sourcePath, newSource) &&
+    existing.linkKind === newKind &&
+    existing.type === newType
+  ) {
+    const payload = await inspectLinks([
+      { id: existing.id, sourcePath: existing.sourcePath, targetPath: existing.targetPath },
+    ]);
+    isAdmin = payload.isAdmin;
+    return buildView(
+      existing,
+      payload.results.find((item) => item.id === existing.id),
+    );
+  }
+
+  const updated = await updateLinkInOs({
+    sourcePath: input.sourcePath,
+    targetPath: input.targetPath,
+    kind: input.kind,
+    oldTargetPath: existing.targetPath,
+    oldSourcePath: existing.sourcePath,
+    oldKind: existing.linkKind,
+  });
+  let stored: LinkRecord;
+  try {
+    stored = db.updateLink(existing.id, {
+      sourcePath: updated.sourcePath,
+      targetPath: updated.targetPath,
+      type: updated.type,
+      linkKind: updated.linkKind,
+    });
+  } catch (error) {
+    try {
+      await updateLinkInOs({
+        sourcePath: existing.sourcePath,
+        targetPath: existing.targetPath,
+        kind: existing.linkKind,
+        oldTargetPath: updated.targetPath,
+        oldSourcePath: updated.sourcePath,
+        oldKind: updated.linkKind,
+      });
+    } catch (rollbackError) {
+      log.error(`[links] update rollback failed id=${existing.id}：${errorMessage(rollbackError)}`);
+    }
+    throw new Error(`链接已更新，但记录保存失败：${errorMessage(error)}`, { cause: error });
+  }
+  log.info(
+    `[links] update id=${existing.id} oldTarget=${existing.targetPath} newTarget=${stored.targetPath} source=${stored.sourcePath} kind=${stored.linkKind}`,
+  );
+  return {
+    ...stored,
+    state: updated.state,
+    stateText: linkStateText(updated.state),
+    message: updated.message,
+    actualTarget: updated.actualTarget,
   };
 });
 

@@ -62,6 +62,18 @@ export function leafNameOfPath(raw: string): string {
   return index < 0 ? base : base.slice(index + 1);
 }
 
+/** 拆出 Windows 路径的父目录与最后一段名称（盘符根无名称） */
+export function splitParentAndName(raw: string): { parent: string; name: string } {
+  const base = stripTrailingSeparator(trimInput(raw));
+  if (base === "") return { parent: "", name: "" };
+  if (/^[A-Za-z]:\\$/.test(base)) return { parent: base, name: "" };
+  const index = base.lastIndexOf("\\");
+  if (index < 0) return { parent: "", name: base };
+  let parent = base.slice(0, index);
+  if (/^[A-Za-z]:$/.test(parent)) parent = `${parent}\\`;
+  return { parent, name: base.slice(index + 1) };
+}
+
 /** 分组键：统一分隔符、去尾斜杠、忽略大小写；空 Source 返回空串 */
 export function canonicalSourceKey(sourcePath: string): string {
   const trimmed = sourcePath.trim();

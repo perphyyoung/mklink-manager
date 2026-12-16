@@ -129,6 +129,45 @@ describe("db store", () => {
     store.close();
   });
 
+  it("编辑记录更新字段并保留创建时间，目标冲突时拒绝", () => {
+    const { store } = openDatabase(join(makeTempDir(), "mkl.db"));
+    const first = store.insertLink(linkInput({ targetPath: "C:\\Links\\a" }));
+    store.insertLink(linkInput({ targetPath: "C:\\Links\\b" }));
+    const updated = store.updateLink(first.id, {
+      sourcePath: "D:\\src\\new",
+      targetPath: "C:\\Links\\a2",
+      type: "File",
+      linkKind: "SymbolicLink",
+    });
+    expect(updated).toEqual({
+      id: first.id,
+      sourcePath: "D:\\src\\new",
+      targetPath: "C:\\Links\\a2",
+      type: "File",
+      linkKind: "SymbolicLink",
+      createTime: first.createTime,
+    });
+    expect(store.getLink(first.id)).toEqual(updated);
+    expect(store.getLinkByTarget("c:\\links\\A2")?.id).toBe(first.id);
+    expect(() =>
+      store.updateLink(first.id, {
+        sourcePath: "D:\\src\\new",
+        targetPath: "c:\\links\\B",
+        type: "Directory",
+        linkKind: "Junction",
+      }),
+    ).toThrow(/已有记录/);
+    expect(() =>
+      store.updateLink(999, {
+        sourcePath: "D:\\src\\new",
+        targetPath: "C:\\Links\\x",
+        type: "Directory",
+        linkKind: "Junction",
+      }),
+    ).toThrow(/记录不存在/);
+    store.close();
+  });
+
   it("数据库损坏时备份为 .broken-* 并从空库启动", () => {
     const dir = makeTempDir();
     const dbPath = join(dir, "mkl.db");

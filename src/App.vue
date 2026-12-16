@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import AlertBar from "./components/AlertBar.vue";
-import AddLinkDialog from "./components/AddLinkDialog.vue";
 import ConfirmBubble from "./components/ConfirmBubble.vue";
 import HelpDialog from "./components/HelpDialog.vue";
+import LinkDialog from "./components/LinkDialog.vue";
 import LinkTable from "./components/LinkTable.vue";
 import RowMenu from "./components/RowMenu.vue";
 import ToastBubble from "./components/ToastBubble.vue";
@@ -46,6 +46,7 @@ const alerts = ref<AlertItem[]>([]);
 const toasts = ref<ToastItem[]>([]);
 const addOpen = ref(false);
 const addPrefillSource = ref<string | null>(null);
+const editLink = ref<LinkView | null>(null);
 const helpOpen = ref(false);
 const menuState = ref<MenuState | null>(null);
 const confirmState = ref<ConfirmState | null>(null);
@@ -138,15 +139,31 @@ async function copyText(text: string, okMessage: string): Promise<void> {
 }
 
 function openAddDialog(prefill: string | null): void {
+  editLink.value = null;
   addPrefillSource.value = prefill;
   addOpen.value = true;
 }
 
-function onCreated(view: LinkView): void {
+function openEditDialog(link: LinkView): void {
+  editLink.value = link;
+  addPrefillSource.value = null;
+  addOpen.value = true;
+}
+
+function closeLinkDialog(): void {
   addOpen.value = false;
-  views.value = [...views.value, view].toSorted((a, b) => a.id - b.id);
+  editLink.value = null;
+  addPrefillSource.value = null;
+}
+
+function onSaved(view: LinkView): void {
+  const existed = views.value.some((item) => item.id === view.id);
+  closeLinkDialog();
+  views.value = existed
+    ? views.value.map((item) => (item.id === view.id ? view : item))
+    : [...views.value, view].toSorted((a, b) => a.id - b.id);
   selectedId.value = view.id;
-  pushToast("已创建链接");
+  pushToast(existed ? "已更新链接" : "已创建链接");
 }
 
 function openMenu(payload: MenuState): void {
@@ -161,6 +178,9 @@ function onMenuAction(action: string): void {
   menuState.value = null;
   const { link, sourcePath } = menu;
   switch (action) {
+    case "edit":
+      openEditDialog(link);
+      break;
     case "open-target":
       void openLink(link);
       break;
@@ -340,11 +360,12 @@ onMounted(async () => {
       @cancel="confirmState = null"
       @confirm="confirmDelete"
     />
-    <AddLinkDialog
+    <LinkDialog
       v-if="addOpen"
+      :link="editLink"
       :prefill-source="addPrefillSource"
-      @close="addOpen = false"
-      @created="onCreated"
+      @close="closeLinkDialog"
+      @saved="onSaved"
     />
   </div>
 </template>

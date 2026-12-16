@@ -5,9 +5,10 @@
 | 文件                             | 覆盖范围                                                                                 |
 | -------------------------------- | ---------------------------------------------------------------------------------------- |
 | `01-app-shell.spec.ts`           | 窗口骨架、空态、管理员提示、按钮初始状态、添加链接快捷填入、使用说明弹窗页签、对话框宽度 |
-| `02-create-and-group.spec.ts`    | 通过界面创建真实 Junction、同 Source 一对多合并（rowspan / 链接数 / 同源预填）           |
+| `02-create-and-group.spec.ts`    | 通过界面创建真实 Junction、同 Source 一对多合并（rowspan / 链接数 / 同源预填）、右键菜单  |
 | `03-validate-and-delete.spec.ts` | 状态校验（目标失效 / 恢复正常 / 链接不存在）、普通目录拒绝删除、删除链接保留 Source      |
 | `04-export-import.spec.ts`       | 全量导出与增量导入合并（`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE` 测试缝）、旧格式拒绝       |
+| `05-edit-link.spec.ts`           | 右键编辑链接：预填、改名与改 Source、目标占用校验                                      |
 
 ## 01-app-shell.spec.ts
 
@@ -29,7 +30,7 @@
 - 行状态 `正常`，类型 `目录联接`；Source 列 `rowspan="1"`，不显示链接数徽标
 - hover Source 单元格后点右侧 `+` 图标按钮（`title` / `aria-label` 为 `添加同源链接`），Source 预填；再创建 `link-b`
 - 两行记录只有一个 Source 单元格（`rowspan="2"`，不显示链接数徽标），状态栏 `共 1 个 Source · 2 条链接`，两行 Target 分别正确
-- 右键行弹出菜单，六项按顺序为 `打开 Target` / `打开 Source` / `复制 Target（链接路径）` / `复制 Source（源路径）` / `校验 / 刷新` / `删除链接`，不再有 `在资源管理器中显示链接`，Esc 关闭
+- 右键行弹出菜单，七项按顺序为 `编辑链接` / `打开 Target` / `打开 Source` / `复制 Target（链接路径）` / `复制 Source（源路径）` / `校验 / 刷新` / `删除链接`，不再有 `在资源管理器中显示链接`，Esc 关闭
 - 选中行后按键盘 Delete 不弹出删除确认（键盘快捷键已下线，删除仅走右键菜单）
 
 ## 03-validate-and-delete.spec.ts
@@ -50,6 +51,14 @@
 - 旧 `symlinks.json`（`{ symlinks: [...] }`）被拒绝，顶部 Alert 提示「文件格式不受支持」，数据库不变
 - 导入 `sourcePath` 为空的记录后右键点 `打开 Source` → 顶部 Alert 提示「没有记录 Source 路径」
 - 结束时关闭实例并清理临时目录（手动 launch，不经过 slot）
+
+## 05-edit-link.spec.ts
+
+验证右键「编辑链接」（复用添加链接对话框）：
+
+- 创建真实 Junction（`edit-a`）后右键首项 `编辑链接`：弹窗标题「编辑链接」、提交按钮 `保存`；Source / Target 父文件夹 / 链接名称 / 类型（`junction`）/ 完整 Target 预览均正确预填
+- 同时修改 Source 为另一个目录、链接名称改为 `edit-b` 并保存：弹窗关闭、旧 Target 不存在、新 Target 存在、行状态 `正常`、Source 分组显示新 Source
+- 再次编辑把链接名称改为已存在的普通目录 `occupied`：弹窗保持打开并显示 `Target 已存在`，取消后原记录与链接不变
 
 ## 约定
 

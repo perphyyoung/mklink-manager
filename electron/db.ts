@@ -12,6 +12,13 @@ export interface NewLinkInput {
   createTime: string;
 }
 
+export interface UpdateLinkInput {
+  sourcePath: string;
+  targetPath: string;
+  type: LinkType;
+  linkKind: LinkKind;
+}
+
 export interface MergeResult {
   added: number;
   updated: number;
@@ -23,7 +30,9 @@ export interface MergeResult {
 export interface DbStore {
   listLinks(): LinkRecord[];
   getLink(id: number): LinkRecord | null;
+  getLinkByTarget(targetPath: string): LinkRecord | null;
   insertLink(input: NewLinkInput): LinkRecord;
+  updateLink(id: number, input: UpdateLinkInput): LinkRecord;
   deleteLink(id: number): boolean;
   mergeLinks(records: NewLinkInput[]): MergeResult;
   close(): void;
@@ -120,6 +129,9 @@ function createStore(dbPath: string): DbStore {
   const updateStmt = db.prepare(
     "UPDATE links SET source_path = ?, type = ?, link_kind = ?, created_at = ? WHERE id = ?",
   );
+  const updateIdentityStmt = db.prepare(
+    "UPDATE links SET source_path = ?, target_path = ?, type = ?, link_kind = ? WHERE id = ?",
+  );
   const deleteStmt = db.prepare("DELETE FROM links WHERE id = ?");
 
   function insertRow(input: NewLinkInput): LinkRecord {
@@ -141,10 +153,31 @@ function createStore(dbPath: string): DbStore {
       const row = getStmt.get(id) as unknown as LinkRow | undefined;
       return row ? mapRow(row) : null;
     },
+    getLinkByTarget(targetPath) {
+      const row = findTargetStmt.get(targetPath) as unknown as LinkRow | undefined;
+      return row ? mapRow(row) : null;
+    },
     insertLink(input) {
       const existing = findTargetStmt.get(input.targetPath);
       if (existing) throw new Error(`该 Target 已有记录：${input.targetPath}`);
       return insertRow(input);
+    },
+    updateLink(id, input) {
+      const existing = getStmt.get(id) as unknown as LinkRow | undefined;
+      if (!existing) throw new Error("记录不存在。");
+      const conflict = findTargetStmt.get(input.targetPath) as unknown as LinkRow | undefined;
+      if (conflict && Number(conflict.id) !== id) {
+        throw new Error(`该 Target 已有记录：${input.targetPath}`);
+      }
+      updateIdentityStmt.run(input.sourcePath, input.targetPath, input.type, input.linkKind, id);
+      return {
+        id,
+        sourcePath: input.sourcePath,
+        targetPath: input.targetPath,
+        type: input.type,
+        linkKind: input.linkKind,
+        createTime: existing.created_at,
+      };
     },
     deleteLink(id) {
       const result = deleteStmt.run(id);

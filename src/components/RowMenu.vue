@@ -5,9 +5,10 @@ const props = defineProps<{ x: number; y: number }>();
 const emit = defineEmits<{ action: [action: string]; close: [] }>();
 
 const MENU_WIDTH = 256;
-const MENU_HEIGHT = 230;
+const MENU_HEIGHT = 264;
 
 const ITEMS: { action: string; label: string }[] = [
+  { action: "edit", label: "编辑链接" },
   { action: "open-target", label: "打开 Target" },
   { action: "open-source", label: "打开 Source" },
   { action: "copy-target", label: "复制 Target（链接路径）" },

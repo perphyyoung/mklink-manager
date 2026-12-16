@@ -10,7 +10,7 @@
 | [2 MVP 范围](#2-mvp-范围) | 做 / 不做清单 | 本期交付边界 |
 | [3 核心概念与数据模型](#3-核心概念与数据模型) | Source / Target / 一对多分组、SQLite 表、状态模型 | 数据模型是否支撑一对多 |
 | [4 链接操作与安全约束](#4-链接操作与安全约束) | 类型与自动规则、创建校验、创建/删除实现、路径规范化 | 安全与实现路线 |
-| [5 界面](#5-界面mvp) | 主窗口、合并单元格、添加对话框、弹窗选型 | 交互是否复刻来源并完成改进 |
+| [5 界面](#5-界面mvp) | 主窗口、合并单元格、添加 / 编辑对话框、弹窗选型 | 交互是否复刻来源并完成改进 |
 | [6 存储、IPC 与数据流](#6-存储ipc-与数据流) | 数据目录、IPC、导出与增量导入、数据流 | 主进程 / 渲染进程边界 |
 | [7 技术选型](#7-技术选型) | 与 electron 起步指南对齐的依赖 | 技术栈是否一致 |
 | [8 目录与分层原则](#8-目录与分层原则) | 分层与职责边界（不列具体文件） | 文件怎么分层 |
@@ -54,6 +54,7 @@ D:\skills-hub\modern-web-guidance\skills\modern-web-guidance
 - 启动加载已登记链接并校验状态（7 种状态沿用来源：正常 / 目标失效 / 链接不存在 / 不是链接 / 链接异常 / 记录不一致 / 记录无效）
 - **同 Source 合并展示**：按规范化 `sourcePath` 分组，Source 列合并为一个单元格（跨组内全部 Target 行）；行数本身表达链接数，不显示链接数徽标；路径右侧 hover / 聚焦时显示 `+` 图标按钮（`title` / `aria-label` 为「添加同源链接」）作为添加入口
 - 添加链接：Source（输入或浏览文件夹 / 文件）、Target 父文件夹 + 链接名称（或完整 Target）、类型选择（自动 / 目录符号链接 / 目录联接 / 文件符号链接）；创建前校验与警告确认
+- 编辑链接：右键菜单首项打开与添加链接相同的弹窗，预填 Source / Target 父文件夹 + 名称 / 类型；保存时同步移动或重建实际链接并更新记录；`NotLink` / `BadLink` 拒绝编辑，`Missing` / `Invalid` 按新值创建
 - 删除链接：只删链接本身（安全判定同来源）；链接不存在时确认后只删记录；普通路径与其他重解析点拒绝删除
 - 打开 Target（双击、右键菜单）、打开 Source（右键菜单）、右键菜单复制 Target / Source 路径、校验·刷新、右键菜单「删除链接」；底部不提供「打开链接」「删除链接」按钮；行 Enter / Delete 不触发打开或删除
 - 校验 / 刷新（实时重新读取每条链接的状态，不落库）
@@ -68,7 +69,7 @@ D:\skills-hub\modern-web-guidance\skills\modern-web-guidance
 - 硬链接（`mklink /H`）、目录挂载点、`/X` 等其他 mklink 形式（来源也只支持 Junction 与符号链接）
 - 批量选择 / 批量删除 / 组级删除、搜索、排序、组折叠、拖拽
 - 自动发现未登记的链接、文件系统监听自动刷新
-- 编辑记录、一键修复「记录不一致」（重新绑定 Source）
+- 一键修复「记录不一致」（按实际指向自动重绑记录）
 - 长路径（> 259）与用户输入 `\\?\` 前缀（内部读取链接目标时的前缀归一仍保留）
 - 托盘常驻、开机自启、全局热键、多窗口、多语言、主题切换
 - 兼容旧 `symlinks.json` 导入（已下线，仅接受本应用导出的 `mklink-manager-links` v1 格式）；注册表 / 系统级迁移
@@ -173,12 +174,13 @@ CREATE INDEX idx_links_target ON links(target_path);
 
 校验分两层：`src/lib` 的纯函数做格式 / 名称 / 静态包含关系检查（renderer 可用于表单即时提示）；主进程 `links:checkCreate` 做文件系统、盘类型、链接链等完整校验并返回 `errors` / `warnings` / `resolvedKind`；`links:create` 创建前重跑全部校验（防 TOCTOU）。
 
-### 4.3 创建、删除与列表读取实现
+### 4.3 创建、编辑、删除与列表读取实现
 
 - **统一由主进程的链接操作模块调用系统 `powershell.exe`** 完成 OS 层操作：批量读取状态、创建链接、安全删除判定与执行、管理员检测、以管理员重启。实现方式：脚本经 `?raw` 导入并随主进程打包，运行时写入 `%TEMP%/mkl-link-ops-<pid>.ps1`（UTF-8 BOM），以 `powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File <临时脚本>` 执行（脚本体积超过命令行上限，不能用 `-EncodedCommand`）；请求 JSON 以 base64 经 stdin 传入，结果输出单行 base64 编码的 UTF-8 JSON（外层 `{ ok, result | error }`），进程退出时清理临时脚本。
   - 选 PowerShell 的理由：复用来源已验证的语义——`Get-Item` 的 `LinkType`（精确区分 `SymbolicLink` / `Junction` / 其他重解析点如云占位符）、`Target` 读取（含 UNC / 扩展前缀归一）、嵌套链接链检查、安全删除判定；Node 的 `lstat` 无法区分其他重解析点，做不到同等删除保护；不引入 `koffi` 等原生依赖。program-groups 已有「主进程通过 powershell.exe 子进程批量取图标」的先例。
   - 批量化：`refresh` 一次 PowerShell 调用批量校验全部记录并返回数组（单条约几百 KB 的数据量无压力）；不会为每条记录起一次进程。
 - **创建**：`New-Item -ItemType Junction|SymbolicLink -Path <target> -Target <source> -ErrorAction Stop`（与来源 `New-Link` 一致）；创建后确认 Target 是重解析点；再写库。写库失败时提示「链接已创建但记录保存失败」（不删除已创建的链接）。
+- **编辑**：`links:checkUpdate` / `links:update`。校验复用创建规则，但旧 Target 自身允许存在；旧 Target 存在时必须是可读目标的 `SymbolicLink` / `Junction`（`NotLink` / `BadLink` 拒绝），无旧 Target（`Missing` / `Invalid`）按新值创建。PowerShell `update` 先校验再调整磁盘链接：旧 Target 缺失则直接在新 Target 创建；目标不变（改 Source 或类型）时先在父目录创建临时链接、校验、安全删除旧链接、再把临时链接改名到目标（`Directory.Move` / `File.Move` 只改链接条目）；目标变化时先在新 Target 创建链接，再安全删除旧 Target，失败时清理新链接并尝试恢复旧链接。磁盘成功后更新数据库并保留原 `createTime`；写库失败尝试将磁盘回滚到旧记录。Source（规范化）、Target（忽略大小写）、类型与链接类型都未变化时跳过磁盘操作直接返回当前视图。新 Target 已被文件占用或被其他记录登记时拒绝；符号链接相关修改沿用管理员/开发者模式警告与失败提示。安全删除判定抽取为共用函数（`Get-SafeRemovableLink` / `Remove-ReparsePoint`）。
 - **删除**：主进程只接受记录 `id`（不接受 renderer 传任意路径），从库读出 `targetPath` 后校验：必须是完整绝对路径（不以相对路径解析、不展开环境变量，防数据库被篡改导致误删）→ 存在 → 是重解析点 → `LinkType` ∈ {`SymbolicLink`, `Junction`} 且能读到目标 → 目录用非递归目录删除（`Directory.Delete(path, false)`）、文件用 `File.Delete(path)` → 确认路径已消失。
   - 普通文件 / 普通文件夹 / 云占位符等其他重解析点：拒绝并提示（不删、不删记录）。
   - 链接已不存在（Target 缺失）：确认后只删数据库记录。
@@ -194,6 +196,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 放 `src/lib/` 的纯函数模块（不依赖 Node / Electron，主进程与 renderer 共用，Vitest 覆盖）：
 
 - 输入规范化：trim、去首尾引号、展开环境变量、`path.win32` 归一、去尾斜杠（根除外）、判断绝对路径（`X:\...` 或 `\\...`）。
+- 编辑预填拆分：`splitParentAndName` 把 Target 完整路径拆成父目录与最后一段名称（兼容正斜杠、尾斜杠、盘符根与 UNC）。
 - 名称校验（见 4.2 第 4 条）。
 - 分组键：小写化 + 统一分隔符 + 去尾斜杠。
 - 包含判定：`isInside(child, parent)`（大小写不敏感、按路径段比较，避免 `C:\ab` 误判为 `C:\a` 的子路径）。
@@ -217,34 +220,37 @@ CREATE INDEX idx_links_target ON links(target_path);
    - 列宽：状态约 96px、Source / Target 弹性（最小宽度约 180px）、类型约 150px、创建时间约 150px。
 3. **底部操作栏**（按钮沿用来源并补导出 / 导入，已下线「打开链接」「删除链接」）：`添加链接` / `校验 / 刷新` / `使用说明` / `全量导出` / `增量导入` / `以管理员身份重启`（已管理员时隐藏或禁用，顶部显示绿色状态）。删除仅通过右键菜单。
 4. **底部状态栏**：`共 2 个 Source · 3 条链接　|　正常 2　|　异常 1　|　配置：<data>\mkl.db`。空库时除「添加链接 / 校验·刷新 / 使用说明 / 全量导出 / 增量导入」外禁用。
-5. **右键菜单**（行上，六项）：`打开 Target` / `打开 Source` / `复制 Target（链接路径）` / `复制 Source（源路径）` / `校验 / 刷新` / `删除链接`；前两项相邻，不再提供「在资源管理器中显示链接」；`复制` 通过主进程 `clipboard:write` 写剪贴板。
+5. **右键菜单**（行上，七项）：`编辑链接` / `打开 Target` / `打开 Source` / `复制 Target（链接路径）` / `复制 Source（源路径）` / `校验 / 刷新` / `删除链接`；`编辑链接` 在首项，打开 Target / Source 相邻，不再提供「在资源管理器中显示链接」；`复制` 通过主进程 `clipboard:write` 写剪贴板。
 6. **反馈**：成功 / 失败轻提示用 Toast（1.5 秒自动消失）；数据库损坏、配置保存失败等用顶部常驻 Alert（可逐条关闭）。
 
-### 5.2 添加链接对话框（Modal）
+### 5.2 链接对话框（Modal，添加 / 编辑复用）
 
-字段与布局沿用来源 `Show-AddDialog`：
+`LinkDialog` 复用于「添加链接」与「编辑链接」，字段与布局沿用来源 `Show-AddDialog`：
 
+- **模式**：`link` 为空 = 添加（标题「添加链接」，按钮 `创建`，警告确认「创建前确认」/ `继续创建`）；`link` 为当前行 = 编辑（标题「编辑链接」，按钮 `保存`，警告确认「编辑前确认」/ `继续保存`）。
+- **编辑预填**：Source = `link.sourcePath`；Target 父文件夹与链接名称由 `splitParentAndName(link.targetPath)` 拆出；类型按 `link.linkKind` / `link.type` 映射为 `目录联接` / `目录符号链接` / `文件符号链接`；`createTime` 不展示，保存时保留原值。
 - **Source**：文本框（支持粘贴路径）+ `浏览文件夹` / `浏览文件` 按钮；已通过「添加同源链接」打开时预填 Source。
 - **Target**：父文件夹文本框 + `浏览` 按钮（只能选文件夹）+ 链接名称输入；下方显示 `完整 Target：<父目录>\<名称>` 预览。
 - **链接名称快捷填入**：链接名称输入框右侧有 `填入最后一段` 按钮（样式同「浏览」）；取当前 Source 路径最后一段覆盖写入链接名称并聚焦输入框，`完整 Target` 预览同步更新；兼容尾斜杠 / 正斜杠 / 成对引号；Source 为空或为根目录（如 `D:\`）时按钮禁用。
-- **宽度**：添加链接对话框与使用说明弹窗宽度为可用宽度（遮罩内容区，窗口宽度 − 32px）的 90%，随主窗口宽度变化；警告确认弹窗保持原宽度上限。
-- **类型**：下拉四选一——`自动（默认）` / `目录符号链接` / `目录联接 (Junction)` / `文件符号链接`；下方随选择显示说明（自动：文件夹用 Junction、文件用符号链接）。
+- **宽度**：链接对话框与使用说明弹窗宽度为可用宽度（遮罩内容区，窗口宽度 − 32px）的 90%，随主窗口宽度变化；警告确认弹窗保持原宽度上限。
+- **类型**：下拉四选一——`自动（默认）` / `目录符号链接` / `目录联接 (Junction)` / `文件符号链接`；下方随选择显示说明（自动：文件夹用 Junction、文件用符号链接）。编辑模式预填当前记录的链接类型。
 - **错误区**：主进程 / 纯函数校验错误显示在表单内，不弹多个 MessageBox。
-- **提交**：先调 `links:checkCreate`；有 `errors` 留在表单显示；有 `warnings` 弹警告确认 Modal（列出全部警告原因，按钮 `取消` / `继续创建`）；确认后调 `links:create`；成功关闭对话框并刷新列表（同 Source 的新记录并入已有 Source 组，新 Source 新建一组）；失败保留表单并显示错误。
-- 按钮 `创建` / `取消`；点击遮罩不关闭；Esc 等同取消。
+- **提交**：添加先调 `links:checkCreate`，确认后调 `links:create`；编辑先调 `links:checkUpdate`，确认后调 `links:update`。有 `errors` 留在表单显示；有 `warnings` 弹警告确认 Modal（列出全部警告原因）；成功关闭对话框并更新列表（添加并入同 Source 组，编辑替换原行并保持选中，Toast 分别为 `已创建链接` / `已更新链接`）；失败保留表单并显示错误。
+- 编辑保存按第 4.3 节规则同步调整实际链接与数据库记录；不修改 `createTime`。
+- 按钮随模式为 `创建` / `保存` 或 `取消`；点击遮罩不关闭；Esc 等同取消。
 
 ### 5.3 弹窗与反馈选型（按 design.md）
 
 | 场景 | 组件 | 要点 |
 | --- | --- | --- |
-| 添加链接表单 | Modal | 集中输入三项后提交；内容不长、必须处理 |
-| 创建前警告确认（权限 / 同步盘 / 网络 Source） | Modal | 一次列出全部警告；按钮 `取消` / `继续创建` |
+| 添加 / 编辑链接表单 | Modal | 复用 `LinkDialog`；集中输入字段后提交；编辑预填当前值 |
+| 创建 / 编辑前警告确认（权限 / 同步盘 / 网络 Source） | Modal | 一次列出全部警告；按钮 `取消` / `继续创建` 或 `继续保存` |
 | 删除链接确认 | ConfirmBubble | 锚定右键触发位置；文案「只删除链接本身，不会删除 Source 内容」；链接不存在时改为「链接已不存在，是否只删除这条记录？」 |
 | 使用说明 | 居中弹窗（Modal） | 与添加链接同宽（可用宽度 90%）；5 个横向页签：快速上手 / 创建链接 / 链接类型 / 注意事项 / 状态说明；默认快速上手，支持点击与左右方向键切换；内容区独立滚动 |
 | 成功 / 失败轻提示 | Toast | 1.5 秒自动消失；失败 Toast 文案可读 |
 | 数据库损坏 / 记录保存失败 / 刷新失败 | 顶部 Alert | 常驻可关闭，不自动消失 |
 
-按钮文案写动作本身（`继续创建` / `取消`、`删除链接` / `取消`），不用「是 / 否」。
+按钮文案写动作本身（`继续创建` / `继续保存` / `取消`、`删除链接` / `取消`），不用「是 / 否」。
 
 ### 5.4 添加对话框的预填与校验提示
 
@@ -278,6 +284,8 @@ CREATE INDEX idx_links_target ON links(target_path);
 | `links:refresh` | — | `LinkView[]`（每条记录 + `state` / `stateText` / `message` / `actualTarget`；同时返回最新 `isAdmin` 可选） |
 | `links:checkCreate` | `{ sourcePath: string; targetPath: string; kind: LinkKindChoice }` | `{ ok: boolean; errors: string[]; warnings: { code: string; message: string }[]; resolvedKind?: LinkKind; sourceType?: "Directory" \| "File" }` |
 | `links:create` | `{ sourcePath: string; targetPath: string; kind: LinkKindChoice }` | `LinkView`（主进程重跑校验、创建链接、写库并返回该校验后的视图） |
+| `links:checkUpdate` | `{ id: number; sourcePath: string; targetPath: string; kind: LinkKindChoice }` | `CreateCheckResult`（允许旧 Target 自身存在；旧 Target 为 `NotLink` / `BadLink` 时报错） |
+| `links:update` | `{ id: number; sourcePath: string; targetPath: string; kind: LinkKindChoice }` | `LinkView`（重校验 → 按规则移动或重建实际链接 → 写库并返回新视图） |
 | `links:delete` | `{ id: number }` | `{ removed: "link" \| "record" }`（链接不存在时只删记录为 `record`；拒绝或失败时抛错且不删记录） |
 | `links:open` | `{ id: number }` | `void`（打开 Target） |
 | `links:open-source` | `{ id: number }` | `void`（打开 Source；记录无 Source 路径时抛错） |
@@ -293,7 +301,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 约定：
 
 - 所有入参在主进程校验：`id` 必须是数字且存在于库；`kind` 在枚举白名单；路径必须是字符串且长度上限合理（如 4096）；`text` 为字符串并限长。
-- 打开 / 定位 / 删除只接受 `id`，不接受任意路径（防 renderer 侧被误用去打开或删除任意文件）。
+- 打开 / 编辑 / 删除只接受 `id`，不接受任意路径（防 renderer 侧被误用去打开或删除任意文件）。
 - `links:refresh` 一次批量返回全部状态；MVP 无事件推送（数据量小）；后续如需进度再加事件。
 - 失败统一抛出带中文原因的错误；主进程记录 `[ipc <通道>]` error 日志，渲染层显示在表单 / Toast / Alert。
 
@@ -306,6 +314,9 @@ CREATE INDEX idx_links_target ON links(target_path);
 
 添加：组内「添加同源链接」/「添加链接」→ 表单 → links:checkCreate → 有错误留在表单；有警告弹确认
      → links:create（重校验 → 创建链接 → 写库）→ 关闭对话框 → 刷新视图（新行并入同 Source 组）
+
+编辑：右键「编辑链接」→ 复用表单（预填当前值）→ links:checkUpdate → 有错误留在表单；有警告弹确认
+     → links:update（重校验 → 移动或重建实际链接 → 写库）→ 关闭对话框 → 替换行并保持选中
 
 刷新：links:refresh → 更新各行状态与底部统计
 
@@ -399,12 +410,12 @@ CREATE INDEX idx_links_target ON links(target_path);
 
 1. 用模板生成项目：`node templates/scaffold.mjs ../mklink-manager --name mklink-manager --title "Mklink Manager" --app-id com.mklink-manager.perphyyoung`（在 `pbp` 目录执行；注意目标目录已有本方案文档，可用临时目录生成后拷入）；按第 6.1 节把数据目录 / 日志 / 环境变量前缀改为 `mkl`；清理模板的示例 IPC、示例纯函数与对应 e2e 断言；跑通 `pnpm dev`、`pnpm check`、`pnpm e2e`。
 2. OS 探针：在 Windows 11 实测 `powershell.exe` 对 Junction、目录符号链接、文件符号链接、嵌套链接、断链、普通目录、云占位符（如有）的 `LinkType` / `Target` / 链解析输出与错误文本；验证非管理员下 Junction 可创建、符号链接被拒的报错；确定链接操作模块的请求 / 响应 JSON 协议（单次 `inspect` 批量；`create` / `delete` / `elevate` 独立动作）。探针脚本评估后有用就放 `scripts/` 并登记 `scripts-readme.md`，否则留 `temp/`。
-3. `src/lib` 纯函数与 Vitest 单测：路径规范化、名称校验、包含判定、自动类型、分组计数、状态文案、导出 / 导入格式解析与合并比较。
-4. 主进程数据库模块：建表 / 迁移 / 增删查 / 删记录 / 合并导入事务 / 损坏备份；配临时库单测。
-5. 主进程链接操作模块：批量读取状态 / 创建 / 安全删除 / 管理员检测 / 提权重启；用真实临时目录测试 Junction（无需管理员）；符号链接视环境权限验证。
+3. `src/lib` 纯函数与 Vitest 单测：路径规范化、名称校验、包含判定、自动类型、分组计数、状态文案、导出 / 导入格式解析与合并比较、Target 路径拆分（编辑预填）。
+4. 主进程数据库模块：建表 / 迁移 / 增删查 / 编辑记录 / 删记录 / 合并导入事务 / 损坏备份；配临时库单测。
+5. 主进程链接操作模块：批量读取状态 / 创建 / 编辑（校验、移动或重建实际链接、失败清理与回滚）/ 安全删除 / 管理员检测 / 提权重启；用真实临时目录测试 Junction（无需管理员）；符号链接视环境权限验证。
 6. IPC + preload + `Window.api` 类型声明（第 6.2 节全部通道与参数校验），串起主进程能力；`dialog:pick`、`clipboard:write`、`links:export`、`links:import` 的测试缝（`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE`）。
-7. 界面：主表格（分组与合并单元格）、添加对话框、确认气泡、右键菜单、使用说明弹窗、Toast / Alert、状态栏。
-8. e2e：fixture 创建临时 source / target 目录与真实 Junction（Node `fs.symlinkSync(source, target, "junction")` 创建 fixture 链接，`MKL_DATA_DIR` 隔离）；按场景覆盖窗口骨架与空态、创建 Junction 与同源一对多合并（rowSpan / hover + 图标添加同源链接）、状态校验与安全删除、全量导出与增量导入合并（`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE`）。e2e 固定以普通权限运行，符号链接用例按当前环境能否创建决定跳过或不在 e2e 覆盖。
+7. 界面：主表格（分组与合并单元格）、添加 / 编辑复用对话框、确认气泡、右键菜单、使用说明弹窗、Toast / Alert、状态栏。
+8. e2e：fixture 创建临时 source / target 目录与真实 Junction（Node `fs.symlinkSync(source, target, "junction")` 创建 fixture 链接，`MKL_DATA_DIR` 隔离）；按场景覆盖窗口骨架与空态、创建 Junction 与同源一对多合并（rowSpan / hover + 图标添加同源链接）、状态校验与安全删除、全量导出与增量导入合并（`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE`）、右键编辑链接（预填 / 改名改 Source / 目标占用校验）。e2e 固定以普通权限运行，符号链接用例按当前环境能否创建决定跳过或不在 e2e 覆盖。
 9. `pnpm check` 全绿、`pnpm e2e` 通过；`pnpm release` 打 NSIS 包（由用户手动执行），本机安装验证管理员提示、UAC 重启与数据目录分离。
 
 ## 10. 验收标准
@@ -419,7 +430,8 @@ CREATE INDEX idx_links_target ON links(target_path);
 - 同步盘或网络路径警告出现：取消则不创建且无记录；继续创建成功。
 - 校验 / 刷新：手工删除 Source → 对应行「目标失效」；恢复 Source → 回到「正常」；手工删除 Target → 「链接不存在」；用普通目录替换 Target → 「不是链接」且删除被拒；手工把链接改指另一目录 → 「记录不一致」，tooltip 显示实际指向与记录值；嵌套链接链内层失效 → 「目标失效」。
 - 删除：确认后只删除链接本身，Source 内容不变；链接不存在时确认后只删记录；Target 为普通文件 / 文件夹 / 其他重解析点时拒绝并提示；删除失败不删记录。
-- 右键菜单六项（`打开 Target` / `打开 Source` / 复制 Target / 复制 Source / 校验·刷新 / 删除链接）、双击打开 Target、右键菜单复制路径与删除均可用；底部无「打开链接」「删除链接」按钮；行 Enter 不打开 Target、Delete 不触发删除；「打开 Source」对空 Source 记录提示无法打开。
+- 右键菜单七项（`编辑链接` / `打开 Target` / `打开 Source` / 复制 Target / 复制 Source / 校验·刷新 / 删除链接）、双击打开 Target、右键菜单复制路径与删除均可用；底部无「打开链接」「删除链接」按钮；行 Enter 不打开 Target、Delete 不触发删除；「打开 Source」对空 Source 记录提示无法打开。
+- 编辑链接：右键首项打开「编辑链接」弹窗，Source / Target 父文件夹与名称 / 类型 / 完整 Target 预览正确预填；修改链接名称或 Source 保存后实际链接移动到新 Target 或重新指向新 Source，列表行与 Source 分组更新、状态正常、原 `createTime` 保留；目标被其他文件占用或与其他记录冲突时拒绝并留在表单显示错误；`NotLink` / `BadLink` 记录编辑被拒绝；取消编辑磁盘与记录不变；`Missing` / `Invalid` 记录保存后按新值创建链接。
 - 使用说明弹窗可打开 / 关闭：居中、宽度为可用宽度 90%、5 个横向页签（快速上手 / 创建链接 / 链接类型 / 注意事项 / 状态说明），默认快速上手，支持点击与左右方向键切换，包含相同 Source 合并显示说明；内容超出高度时内部滚动。
 - 全量导出：点击后选保存路径生成 JSON，`format` 为 `mklink-manager-links`、`version` 为 1，`links` 包含全部登记字段且不含 `id` / 状态字段；空库导出 `links: []`。
 - 增量导入：首轮导入新格式文件后记录合并展示（同 Source 合并行）；再次导入含一致、同源改元数据、同 Target 异源冲突、新增、无效条目时计数正确：新增入库、元数据更新、一致跳过、异源冲突保留本地并在顶部 Alert 提示、无效跳过；导入不删除本地已有记录、不触碰磁盘链接；坏 JSON / 旧 `symlinks.json` / 版本过高给出错误且不影响现有数据。
@@ -452,6 +464,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 | D17 | 右键菜单改为打开 Target / 打开 Source，下线底部打开按钮 | 右键前两项相邻：`打开 Target`（`links:open` → `shell.openPath(targetPath)`）与 `打开 Source`（`links:open-source` → `shell.openPath(sourcePath)`，空 Source 报错）；移除「在资源管理器中显示链接」与 `links:reveal`；下线底部「打开链接」按钮，双击仍打开 Target | 2026-12-16 |
 | D18 | 下线底部删除按钮与行 Enter 打开（键盘 Delete 已由 D19 下线） | 底部操作栏移除「删除链接」，删除统一走右键菜单；删除确认气泡锚定右键点击位置；行 Enter 不再打开 Target，双击保留 | 2026-12-16 |
 | D19 | 下线行 Delete 键盘删除 | 移除全局 keydown 监听与选中行删除逻辑，删除唯一的显式入口是右键菜单「删除链接」；确认气泡只锚定右键点击位置 | 2026-12-16 |
+| D20 | 右键首项新增编辑链接，复用链接对话框并同步磁盘 | 右键首项 `编辑链接` 复用 `LinkDialog`（编辑预填 Source / Target 拆分 / 类型；标题「编辑链接」、按钮「保存」）；`links:checkUpdate` / `links:update` 校验允许旧 Target 自身存在，`NotLink` / `BadLink` 拒绝编辑；PowerShell `update` 按目标是否变化先建新或临时链接再安全删旧，失败清理与回滚；DB `updateLink` 保留 `createTime` 并检查 Target 唯一；磁盘成功写库失败尝试回滚磁盘 | 2026-12-16 |
 
 无待确认项。
 
@@ -482,6 +495,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 | 主列表 | DataGridView 逐行平铺（同 Source 重复显示） | 同 Source 合并 Source 单元格（一对多）；其余列每 Target 一行 |
 | Source / Target 语义与方向 | 明确标注并在帮助中解释 | 保留（副标题、表头、帮助文案沿用） |
 | 添加链接 | 模态对话框、Source 文件夹 / 文件选择、Target 父目录 + 名称、4 种类型、校验、权限 / 同步盘 / 网络警告 | 保留；新增「添加同源链接」预填 Source；错误在表单内展示；警告一次确认 |
+| 编辑链接 | 无（需删除后重新添加） | 新增：右键首项复用链接对话框，预填当前值；同步移动或重建实际链接并更新记录 |
 | 校验 / 刷新 | `Get-LinkState` 7 种状态与 tooltip 详情 | 保留（主进程批量 PowerShell 校验） |
 | 类型显示 | `目录联接 (Junction)` / `目录符号链接` / `文件符号链接` / 未知 | 表格类型列改纯中文（`目录联接` / `目录符号链接` / `文件符号链接` / `未知链接`），最长 6 字、列内居中 |
 | 删除 | 只删重解析点，拒绝普通路径 / 其他重解析点；链接不存在时只删记录 | 保留（Safety 规则与文案一致）；确认交互改为 ConfirmBubble |
@@ -518,13 +532,14 @@ MVP 已实现（2026-12-15）。
 验证结果：
 
 - `pnpm check`：format / oxlint / eslint / vue-tsc / vitest / electron-vite build 全绿
-- `pnpm e2e`：全部通过（01 窗口骨架与空态、添加链接快捷填入 Source 最后一段、使用说明弹窗、添加链接对话框宽度随主窗口变化；02 创建 Junction 与同源一对多合并；03 状态校验与安全删除；04 全量导出与增量导入合并、旧格式拒绝）
+- `pnpm e2e`：全部通过（01 窗口骨架与空态、添加链接快捷填入 Source 最后一段、使用说明弹窗、添加链接对话框宽度随主窗口变化；02 创建 Junction 与同源一对多合并；03 状态校验与安全删除；04 全量导出与增量导入合并、旧格式拒绝；05 右键编辑链接预填、改名改 Source 与目标占用校验）
 - 未执行：`pnpm release` 打包（由用户手动执行）；管理员模式下的符号链接创建与「以管理员身份重启」为手动验收项（当前环境非管理员且未开开发者模式）；`pnpm dev` 未单独冒烟（e2e 以构建产物启动真实 Electron）
 
 落地备注：
 
 - PowerShell 交互脚本用 `?raw` 内嵌，运行时写入临时 `.ps1` 用 `-File` 执行（`-EncodedCommand` 会触发 `spawn ENAMETOOLONG`）；请求/响应均为 base64 JSON，走 stdin/stdout。
 - Windows PowerShell 5.1 下 `Split-Path -LiteralPath` 不能与 `-Parent` / `-Leaf` 同用，已改用 `[IO.Path]::GetDirectoryName` / `GetFileName`。
-- e2e 通过界面创建真实 Junction（自动类型 → `Junction`），并覆盖目标失效 / 恢复正常 / 链接不存在 / 不是链接拒绝删除 / 删除链接保留 Source / 全量导出与增量导入合并 / 旧格式拒绝；`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE` 测试缝绕过系统文件对话框。
+- e2e 通过界面创建真实 Junction（自动类型 → `Junction`），并覆盖目标失效 / 恢复正常 / 链接不存在 / 不是链接拒绝删除 / 删除链接保留 Source / 全量导出与增量导入合并 / 旧格式拒绝 / 编辑链接；`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE` 测试缝绕过系统文件对话框。
+- 编辑链接：`LinkDialog` 复用添加 / 编辑两种模式；PowerShell `checkUpdate` / `update` 使用 `Get-SafeRemovableLink` / `Remove-ReparsePoint` 共用安全判定，原地改 Source/类型时用临时链接 `Directory.Move`（已实测 Junction 只改目录项、不搬内容）；`NotLink` / `BadLink` 拒绝编辑，`Missing` / `Invalid` 按新值创建；目标被占用或与其他记录冲突时拒绝；写库失败尝试磁盘回滚。
 - 依赖按模板 manifest 保留 `^` 范围，实际锁定版本以 `pnpm-lock.yaml` 为准。
 - 提权重启保持数据目录：UAC 提升后 `ELECTRON_RENDERER_URL` 丢失曾把 dev 实例误判为 release；改用 `process.defaultApp` 判 dev、通过 `--mkl-data-dir` 转发数据目录，日志路径改基于 `app.getAppPath()`，数据库打开失败显示错误框；不转发 dev server 地址（旧实例退出后 dev server 关闭，转发会白屏）；release 提权重启已手动验证正常，dev 下提权后加载已构建的 `out/renderer`（需先构建过）。

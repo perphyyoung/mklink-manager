@@ -1,17 +1,30 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { combinePath, leafNameOfPath, validateLinkName } from "../lib/path";
+import { combinePath, leafNameOfPath, splitParentAndName, validateLinkName } from "../lib/path";
 import type { CreateInput, CreateWarning, LinkKindChoice, LinkView } from "../lib/types";
 
 type UiKind = "auto" | "dirSymlink" | "junction" | "fileSymlink";
 
-const props = defineProps<{ prefillSource: string | null }>();
-const emit = defineEmits<{ close: []; created: [view: LinkView] }>();
+const props = defineProps<{
+  link?: LinkView | null;
+  prefillSource?: string | null;
+}>();
+const emit = defineEmits<{ close: []; saved: [view: LinkView] }>();
 
-const sourcePath = ref(props.prefillSource ?? "");
-const targetParent = ref("");
-const linkName = ref("");
-const uiKind = ref<UiKind>("auto");
+function uiKindOf(link: LinkView | null | undefined): UiKind {
+  if (!link) return "auto";
+  if (link.linkKind === "Junction") return "junction";
+  return link.type === "File" ? "fileSymlink" : "dirSymlink";
+}
+
+const isEdit = computed(() => Boolean(props.link));
+const initialTarget = props.link
+  ? splitParentAndName(props.link.targetPath)
+  : { parent: "", name: "" };
+const sourcePath = ref(props.link?.sourcePath ?? props.prefillSource ?? "");
+const targetParent = ref(initialTarget.parent);
+const linkName = ref(initialTarget.name);
+const uiKind = ref<UiKind>(uiKindOf(props.link));
 const errors = ref<string[]>([]);
 const warnings = ref<CreateWarning[]>([]);
 const busy = ref(false);
@@ -83,13 +96,15 @@ async function pickTargetParent(): Promise<void> {
   }
 }
 
-async function doCreate(input: CreateInput): Promise<void> {
-  const view = await window.api.createLink(input);
+async function saveInput(input: CreateInput): Promise<void> {
+  const view = props.link
+    ? await window.api.updateLink({ ...input, id: props.link.id })
+    : await window.api.createLink(input);
   confirmWarnings.value = false;
   warnings.value = [];
   pendingInput.value = null;
   busy.value = false;
-  emit("created", view);
+  emit("saved", view);
 }
 
 async function submit(): Promise<void> {
@@ -116,7 +131,9 @@ async function submit(): Promise<void> {
 
   busy.value = true;
   try {
-    const check = await window.api.checkCreate(input);
+    const check = props.link
+      ? await window.api.checkUpdate({ ...input, id: props.link.id })
+      : await window.api.checkCreate(input);
     const nextErrors = [...check.errors];
     if (check.sourceType === "File" && uiKind.value === "dirSymlink") {
       nextErrors.push("目录符号链接只能用于文件夹。");
@@ -134,7 +151,7 @@ async function submit(): Promise<void> {
       confirmWarnings.value = true;
       return;
     }
-    await doCreate(input);
+    await saveInput(input);
   } catch (error) {
     errors.value = [errorText(error)];
   } finally {
@@ -149,11 +166,11 @@ function cancelWarnings(): void {
   busy.value = false;
 }
 
-async function continueCreate(): Promise<void> {
+async function continueSave(): Promise<void> {
   const input = pendingInput.value;
   if (!input) return;
   try {
-    await doCreate(input);
+    await saveInput(input);
   } catch (error) {
     confirmWarnings.value = false;
     warnings.value = [];
@@ -172,11 +189,13 @@ async function continueCreate(): Promise<void> {
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="add-link-title"
+      aria-labelledby="link-dialog-title"
       class="flex w-[90%] flex-col rounded border border-slate-700 bg-slate-900 shadow-xl"
     >
       <header class="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-        <h2 id="add-link-title" class="text-base font-semibold text-slate-100">添加链接</h2>
+        <h2 id="link-dialog-title" class="text-base font-semibold text-slate-100">
+          {{ isEdit ? "编辑链接" : "添加链接" }}
+        </h2>
         <button
           type="button"
           class="rounded border border-slate-600 px-2 py-1 text-xs text-slate-200 hover:border-sky-500 disabled:cursor-not-allowed disabled:opacity-40"
@@ -307,7 +326,7 @@ async function continueCreate(): Promise<void> {
           :disabled="busy"
           @click="submit"
         >
-          创建
+          {{ isEdit ? "保存" : "创建" }}
         </button>
       </footer>
     </div>
@@ -320,11 +339,13 @@ async function continueCreate(): Promise<void> {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="创建前确认"
+      :aria-label="isEdit ? '编辑前确认' : '创建前确认'"
       class="flex w-full max-w-lg flex-col rounded border border-slate-700 bg-slate-900 shadow-xl"
     >
       <header class="border-b border-slate-800 px-4 py-3">
-        <h2 class="text-base font-semibold text-slate-100">创建前确认</h2>
+        <h2 class="text-base font-semibold text-slate-100">
+          {{ isEdit ? "编辑前确认" : "创建前确认" }}
+        </h2>
       </header>
       <div class="flex flex-col gap-2 px-4 py-3 text-sm text-slate-300">
         <p
@@ -346,9 +367,9 @@ async function continueCreate(): Promise<void> {
         <button
           type="button"
           class="rounded border border-sky-500 bg-sky-900/40 px-3 py-1.5 text-sm text-sky-100 hover:bg-sky-800/50"
-          @click="continueCreate"
+          @click="continueSave"
         >
-          继续创建
+          {{ isEdit ? "继续保存" : "继续创建" }}
         </button>
       </footer>
     </div>

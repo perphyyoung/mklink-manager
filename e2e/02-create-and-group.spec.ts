@@ -44,6 +44,7 @@ test("创建 Junction 并按同 Source 合并为一组", async ({ slot }) => {
   const menu = page.getByRole("menu", { name: "链接操作", exact: true });
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("menuitem")).toHaveText([
+    "编辑链接",
     "打开 Target",
     "打开 Source",
     "复制 Target（链接路径）",

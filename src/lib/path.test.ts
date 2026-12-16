@@ -5,6 +5,7 @@ import {
   isAbsoluteWindowsPath,
   isPathInside,
   leafNameOfPath,
+  splitParentAndName,
   stripTrailingSeparator,
   trimInput,
   validateLinkName,
@@ -112,5 +113,21 @@ describe("leafNameOfPath", () => {
     expect(leafNameOfPath("D:\\")).toBe("");
     expect(leafNameOfPath("D:/")).toBe("");
     expect(leafNameOfPath("D:")).toBe("");
+  });
+});
+
+describe("splitParentAndName", () => {
+  it("拆分父目录与名称（兼容正斜杠、尾斜杠、盘符根与 UNC）", () => {
+    expect(splitParentAndName("D:\\Links\\a")).toEqual({ parent: "D:\\Links", name: "a" });
+    expect(splitParentAndName("D:/Links/a/")).toEqual({ parent: "D:\\Links", name: "a" });
+    expect(splitParentAndName(' "C:\\link" ')).toEqual({ parent: "C:\\", name: "link" });
+    expect(splitParentAndName("D:\\")).toEqual({ parent: "D:\\", name: "" });
+    expect(splitParentAndName("D:/")).toEqual({ parent: "D:\\", name: "" });
+    expect(splitParentAndName("\\\\server\\share\\links\\x")).toEqual({
+      parent: "\\\\server\\share\\links",
+      name: "x",
+    });
+    expect(splitParentAndName("")).toEqual({ parent: "", name: "" });
+    expect(splitParentAndName("leaf")).toEqual({ parent: "", name: "leaf" });
   });
 });

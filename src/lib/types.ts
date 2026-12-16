@@ -41,12 +41,18 @@ export interface CreateInput {
   kind: LinkKindChoice;
 }
 
+export interface UpdateInput extends CreateInput {
+  id: number;
+}
+
 export interface CreateCheckResult {
   ok: boolean;
   errors: string[];
   warnings: CreateWarning[];
   resolvedKind?: LinkKind;
   sourceType?: LinkType;
+  sourcePath?: string;
+  targetPath?: string;
 }
 
 export type PickMode = "sourceDir" | "sourceFile" | "targetParent";

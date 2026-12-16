@@ -271,8 +271,58 @@ function Resolve-LinkKindChoice {
     }
 }
 
+function Get-SafeRemovableLink {
+    param([string]$Path)
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($null -eq $item) { return $null }
+    if (-not (Test-IsReparsePoint $item)) {
+        throw '安全保护：该路径不是重解析点，已拒绝删除。请手动确认后再处理。'
+    }
+    $linkType = [string]$item.LinkType
+    if ($linkType -notin @('SymbolicLink', 'Junction')) {
+        throw "安全保护：该路径不是符号链接/目录联接（LinkType=$linkType），工具不会删除它。可能是云占位符或其他重解析点。"
+    }
+    if (@($item.Target).Count -eq 0) {
+        throw '安全保护：该重解析点没有可读取的链接目标，已拒绝删除。可能是云占位符或其他重解析点。'
+    }
+    return $item
+}
+
+function Remove-ReparsePoint {
+    param([string]$FullPath)
+    $item = Get-SafeRemovableLink -Path $FullPath
+    if ($null -eq $item) { return 'missing' }
+    $isDir = [bool]($item.Attributes -band [IO.FileAttributes]::Directory)
+    if ($isDir) {
+        [IO.Directory]::Delete($FullPath, $false)
+    } else {
+        [IO.File]::Delete($FullPath)
+    }
+    $left = Get-Item -LiteralPath $FullPath -Force -ErrorAction SilentlyContinue
+    if ($null -ne $left) { throw '删除后链接仍然存在，请检查权限。' }
+    return 'deleted'
+}
+
+function New-LinkAt {
+    param([string]$TargetPath, [string]$SourcePath, [string]$Kind)
+    if ($Kind -eq 'Junction') {
+        New-Item -ItemType Junction -Path $TargetPath -Target $SourcePath -ErrorAction Stop | Out-Null
+    } else {
+        New-Item -ItemType SymbolicLink -Path $TargetPath -Target $SourcePath -ErrorAction Stop | Out-Null
+    }
+    $item = Get-Item -LiteralPath $TargetPath -Force -ErrorAction Stop
+    if (-not (Test-IsReparsePoint $item)) {
+        throw '创建后校验失败：新路径不是重解析点。'
+    }
+}
+
 function Invoke-CreateCheck {
-    param([string]$SourcePath, [string]$TargetPath, [string]$Kind)
+    param(
+        [string]$SourcePath,
+        [string]$TargetPath,
+        [string]$Kind,
+        [string]$AllowExistingTargetPath = ''
+    )
     $errors = @()
     $warnings = @()
     $resolvedKind = $null
@@ -320,9 +370,22 @@ function Invoke-CreateCheck {
     }
 
     if ($null -ne $tgtPath) {
-        $existing = Get-Item -LiteralPath $tgtPath -Force -ErrorAction SilentlyContinue
-        if ($null -ne $existing) {
-            $errors += "Target 已存在：`n$tgtPath`n请换一个链接名称，或先删除旧链接。"
+        $isExistingSelf = $false
+        if (-not [string]::IsNullOrWhiteSpace($AllowExistingTargetPath)) {
+            try {
+                $allowPath = Remove-TrailingSeparator (Get-InputFullPath -Path $AllowExistingTargetPath -FieldName '原 Target')
+                if ([string]::Equals($tgtPath, $allowPath, [StringComparison]::OrdinalIgnoreCase)) {
+                    $isExistingSelf = $true
+                }
+            } catch {
+                $isExistingSelf = $false
+            }
+        }
+        if (-not $isExistingSelf) {
+            $existing = Get-Item -LiteralPath $tgtPath -Force -ErrorAction SilentlyContinue
+            if ($null -ne $existing) {
+                $errors += "Target 已存在：`n$tgtPath`n请换一个链接名称，或先删除旧链接。"
+            }
         }
     }
 
@@ -391,6 +454,29 @@ function Invoke-CreateCheck {
     }
 }
 
+function Invoke-UpdateCheck {
+    param([string]$SourcePath, [string]$TargetPath, [string]$Kind, [string]$OldTargetPath)
+    $check = Invoke-CreateCheck -SourcePath $SourcePath -TargetPath $TargetPath -Kind $Kind -AllowExistingTargetPath $OldTargetPath
+    $errors = @($check.errors)
+    if (-not [string]::IsNullOrWhiteSpace($OldTargetPath)) {
+        try {
+            $oldPath = Remove-TrailingSeparator (Get-InputFullPath -Path $OldTargetPath -FieldName '原 Target')
+            $null = Get-SafeRemovableLink -Path $oldPath
+        } catch {
+            $errors += $_.Exception.Message
+        }
+    }
+    return [pscustomobject]@{
+        ok = ($errors.Count -eq 0)
+        errors = @($errors)
+        warnings = @($check.warnings)
+        resolvedKind = $check.resolvedKind
+        sourceType = $check.sourceType
+        sourcePath = $check.sourcePath
+        targetPath = $check.targetPath
+    }
+}
+
 function Write-Result {
     param($Envelope)
     $json = $Envelope | ConvertTo-Json -Depth 8 -Compress
@@ -442,6 +528,20 @@ try {
                 warnings = @($check.warnings)
                 resolvedKind = $check.resolvedKind
                 sourceType = $check.sourceType
+                sourcePath = $check.sourcePath
+                targetPath = $check.targetPath
+            }
+        }
+        'checkUpdate' {
+            $check = Invoke-UpdateCheck -SourcePath ([string]$req.sourcePath) -TargetPath ([string]$req.targetPath) -Kind ([string]$req.kind) -OldTargetPath ([string]$req.oldTargetPath)
+            $result = [pscustomobject]@{
+                ok = $check.ok
+                errors = @($check.errors)
+                warnings = @($check.warnings)
+                resolvedKind = $check.resolvedKind
+                sourceType = $check.sourceType
+                sourcePath = $check.sourcePath
+                targetPath = $check.targetPath
             }
         }
         'create' {
@@ -452,15 +552,7 @@ try {
             $targetPath = $check.targetPath
             $sourcePath = $check.sourcePath
             $kind = $check.resolvedKind
-            if ($kind -eq 'Junction') {
-                New-Item -ItemType Junction -Path $targetPath -Target $sourcePath -ErrorAction Stop | Out-Null
-            } else {
-                New-Item -ItemType SymbolicLink -Path $targetPath -Target $sourcePath -ErrorAction Stop | Out-Null
-            }
-            $newItem = Get-Item -LiteralPath $targetPath -Force -ErrorAction Stop
-            if (-not (Test-IsReparsePoint $newItem)) {
-                throw '创建后校验失败：新路径不是重解析点。'
-            }
+            New-LinkAt -TargetPath $targetPath -SourcePath $sourcePath -Kind $kind
             $sourceLeafItem = Get-Item -LiteralPath $sourcePath -Force -ErrorAction Stop
             $type = if ($sourceLeafItem.PSIsContainer) { 'Directory' } else { 'File' }
             $linkState = Get-LinkState -Record ([pscustomobject]@{ sourcePath = $sourcePath; targetPath = $targetPath })
@@ -475,6 +567,88 @@ try {
                 actualTarget = $linkState.actualTarget
             }
         }
+        'update' {
+            $oldTargetRaw = [string]$req.oldTargetPath
+            $oldSourcePath = [string]$req.oldSourcePath
+            $oldKind = [string]$req.oldKind
+            $check = Invoke-UpdateCheck -SourcePath ([string]$req.sourcePath) -TargetPath ([string]$req.targetPath) -Kind ([string]$req.kind) -OldTargetPath $oldTargetRaw
+            if (-not $check.ok) {
+                throw (($check.errors) -join "`n")
+            }
+            $newSource = $check.sourcePath
+            $newTarget = $check.targetPath
+            $newKind = $check.resolvedKind
+            $oldTarget = $null
+            if (-not [string]::IsNullOrWhiteSpace($oldTargetRaw)) {
+                $oldTarget = Remove-TrailingSeparator (Get-InputFullPath -Path $oldTargetRaw -FieldName '原 Target')
+            }
+            $oldItem = $null
+            if ($null -ne $oldTarget) {
+                $oldItem = Get-SafeRemovableLink -Path $oldTarget
+            }
+            $sameTarget = ($null -ne $oldTarget) -and [string]::Equals($oldTarget, $newTarget, [StringComparison]::OrdinalIgnoreCase)
+            $tempPath = $null
+            $oldRemoved = $false
+            $createdAtNew = $false
+            try {
+                if ($null -eq $oldItem) {
+                    New-LinkAt -TargetPath $newTarget -SourcePath $newSource -Kind $newKind
+                    $createdAtNew = $true
+                } elseif ($sameTarget) {
+                    $parentDir = [IO.Path]::GetDirectoryName($newTarget)
+                    $tempPath = [IO.Path]::Combine($parentDir, '.mkl-tmp-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+                    New-LinkAt -TargetPath $tempPath -SourcePath $newSource -Kind $newKind
+                    $sourceLeafItem = Get-Item -LiteralPath $newSource -Force -ErrorAction Stop
+                    $isDir = [bool]$sourceLeafItem.PSIsContainer
+                    [void](Remove-ReparsePoint -FullPath $oldTarget)
+                    $oldRemoved = $true
+                    if ($isDir) {
+                        [IO.Directory]::Move($tempPath, $newTarget)
+                    } else {
+                        [IO.File]::Move($tempPath, $newTarget)
+                    }
+                    $tempPath = $null
+                    $movedItem = Get-Item -LiteralPath $newTarget -Force -ErrorAction Stop
+                    if (-not (Test-IsReparsePoint $movedItem)) {
+                        throw '更新后校验失败：新路径不是重解析点。'
+                    }
+                } else {
+                    New-LinkAt -TargetPath $newTarget -SourcePath $newSource -Kind $newKind
+                    $createdAtNew = $true
+                    [void](Remove-ReparsePoint -FullPath $oldTarget)
+                    $oldRemoved = $true
+                }
+            } catch {
+                if ($null -ne $tempPath) {
+                    try { [void](Remove-ReparsePoint -FullPath $tempPath) } catch { }
+                }
+                if ($createdAtNew) {
+                    try { [void](Remove-ReparsePoint -FullPath $newTarget) } catch { }
+                }
+                if ($oldRemoved -and $null -ne $oldTarget -and -not [string]::IsNullOrWhiteSpace($oldSourcePath) -and -not [string]::IsNullOrWhiteSpace($oldKind)) {
+                    try {
+                        $stillThere = Get-Item -LiteralPath $oldTarget -Force -ErrorAction SilentlyContinue
+                        if ($null -eq $stillThere) {
+                            New-LinkAt -TargetPath $oldTarget -SourcePath $oldSourcePath -Kind $oldKind
+                        }
+                    } catch { }
+                }
+                throw
+            }
+            $sourceLeafItem = Get-Item -LiteralPath $newSource -Force -ErrorAction Stop
+            $type = if ($sourceLeafItem.PSIsContainer) { 'Directory' } else { 'File' }
+            $linkState = Get-LinkState -Record ([pscustomobject]@{ sourcePath = $newSource; targetPath = $newTarget })
+            $result = [pscustomobject]@{
+                sourcePath = $newSource
+                targetPath = $newTarget
+                type = $type
+                linkKind = $newKind
+                createTime = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+                state = $linkState.code
+                message = $linkState.message
+                actualTarget = $linkState.actualTarget
+            }
+        }
         'delete' {
             $targetPath = [string]$req.targetPath
             if ([string]::IsNullOrWhiteSpace($targetPath)) { throw '链接路径为空，已拒绝删除。' }
@@ -482,30 +656,8 @@ try {
                 throw "链接路径必须是完整路径，已拒绝删除：`n$targetPath"
             }
             $fullPath = [IO.Path]::GetFullPath($targetPath)
-            $item = Get-Item -LiteralPath $fullPath -Force -ErrorAction SilentlyContinue
-            if ($null -eq $item) {
-                $result = [pscustomobject]@{ action = 'missing' }
-            } else {
-                if (-not (Test-IsReparsePoint $item)) {
-                    throw '安全保护：该路径不是重解析点，已拒绝删除。请手动确认后再处理。'
-                }
-                $linkType = [string]$item.LinkType
-                if ($linkType -notin @('SymbolicLink', 'Junction')) {
-                    throw "安全保护：该路径不是符号链接/目录联接（LinkType=$linkType），工具不会删除它。可能是云占位符或其他重解析点。"
-                }
-                if (@($item.Target).Count -eq 0) {
-                    throw '安全保护：该重解析点没有可读取的链接目标，已拒绝删除。可能是云占位符或其他重解析点。'
-                }
-                $isDir = [bool]($item.Attributes -band [IO.FileAttributes]::Directory)
-                if ($isDir) {
-                    [IO.Directory]::Delete($fullPath, $false)
-                } else {
-                    [IO.File]::Delete($fullPath)
-                }
-                $left = Get-Item -LiteralPath $fullPath -Force -ErrorAction SilentlyContinue
-                if ($null -ne $left) { throw '删除后链接仍然存在，请检查权限。' }
-                $result = [pscustomobject]@{ action = 'deleted' }
-            }
+            $action = Remove-ReparsePoint -FullPath $fullPath
+            $result = [pscustomobject]@{ action = $action }
         }
         'elevate' {
             $filePath = [string]$req.filePath

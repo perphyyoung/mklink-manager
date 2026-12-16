@@ -7,6 +7,7 @@ import type {
   ImportLinksResult,
   LinkView,
   PickMode,
+  UpdateInput,
 } from "../lib/types";
 
 export interface Api {
@@ -14,6 +15,8 @@ export interface Api {
   refreshLinks(): Promise<LinkView[]>;
   checkCreate(input: CreateInput): Promise<CreateCheckResult>;
   createLink(input: CreateInput): Promise<LinkView>;
+  checkUpdate(input: UpdateInput): Promise<CreateCheckResult>;
+  updateLink(input: UpdateInput): Promise<LinkView>;
   deleteLink(id: number): Promise<DeleteResult>;
   openLink(id: number): Promise<void>;
   openSourceLink(id: number): Promise<void>;
