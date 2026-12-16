@@ -1,6 +1,8 @@
 # 符号链接管理器 mklink-manager
 
-Windows 11 下管理 `mklink`（目录联接 Junction 与符号链接）的桌面工具：维护「Source（真实数据）→ Target（链接路径）」记录，创建、校验、打开与安全删除链接。
+Windows 11 下管理 `mklink`（目录联接 Junction 与符号链接）的 Electron 桌面工具：维护「Source（真实数据）→ Target（链接路径）」记录，创建、校验、打开与安全删除链接。
+
+从 [SymlinkManager](<https://github.com/kadidalax/SymlinkManager>) 改造而来，感谢原作者。
 
 ## 功能
 
