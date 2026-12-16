@@ -1,5 +1,5 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, shell } from "electron";
-import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDevRuntime, log, logPath } from "./logger";
 import { openDatabase, type DbStore, type NewLinkInput } from "./db";
@@ -232,16 +232,14 @@ handleIpc("links:open", async (value: unknown): Promise<void> => {
   if (error) throw new Error(error);
 });
 
-handleIpc("links:reveal", async (value: unknown): Promise<void> => {
+handleIpc("links:open-source", async (value: unknown): Promise<void> => {
   const id = assertIdInput(value);
   const record = requireStore().getLink(id);
   if (!record) throw new Error("记录不存在。");
-  try {
-    lstatSync(record.targetPath);
-  } catch {
-    throw new Error("链接路径已不存在。");
-  }
-  shell.showItemInFolder(record.targetPath);
+  const sourcePath = record.sourcePath.trim();
+  if (sourcePath === "") throw new Error("该记录没有记录 Source 路径，无法打开。");
+  const error = await shell.openPath(sourcePath);
+  if (error) throw new Error(error);
 });
 
 handleIpc("clipboard:write", (text: unknown): void => {

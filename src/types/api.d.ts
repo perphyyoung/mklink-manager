@@ -16,7 +16,7 @@ export interface Api {
   createLink(input: CreateInput): Promise<LinkView>;
   deleteLink(id: number): Promise<DeleteResult>;
   openLink(id: number): Promise<void>;
-  revealLink(id: number): Promise<void>;
+  openSourceLink(id: number): Promise<void>;
   copyText(text: string): Promise<void>;
   pickPath(mode: PickMode): Promise<string | null>;
   exportLinks(): Promise<ExportLinksResult>;

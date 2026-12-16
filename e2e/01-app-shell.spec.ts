@@ -16,9 +16,9 @@ test("窗口骨架与空态", async ({ slot }) => {
   );
 
   await expect(page.getByRole("button", { name: "添加链接", exact: true })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "打开链接", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "打开链接", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "校验 / 刷新", exact: true })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "删除链接", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "删除链接", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "使用说明", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "全量导出", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "增量导入", exact: true })).toBeEnabled();

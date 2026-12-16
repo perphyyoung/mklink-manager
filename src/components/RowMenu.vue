@@ -8,10 +8,10 @@ const MENU_WIDTH = 256;
 const MENU_HEIGHT = 230;
 
 const ITEMS: { action: string; label: string }[] = [
-  { action: "open", label: "打开链接" },
+  { action: "open-target", label: "打开 Target" },
+  { action: "open-source", label: "打开 Source" },
   { action: "copy-target", label: "复制 Target（链接路径）" },
   { action: "copy-source", label: "复制 Source（源路径）" },
-  { action: "reveal", label: "在资源管理器中显示链接" },
   { action: "refresh", label: "校验 / 刷新" },
   { action: "delete", label: "删除链接" },
 ];

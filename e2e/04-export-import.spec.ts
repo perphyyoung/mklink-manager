@@ -135,3 +135,36 @@ test("旧 symlinks.json 格式被拒绝且不影响现有数据", async () => {
     await rm(workdir, { recursive: true, force: true }).catch(() => undefined);
   }
 });
+
+test("打开 Source：记录无 Source 时给出提示", async () => {
+  const workdir = await makeWorkdir("mkl-open-source-");
+  const appData = join(workdir, "appdata");
+  const importFile = join(workdir, "import.json");
+  const target = join(workdir, "links", "no-source");
+  mkdirSync(appData, { recursive: true });
+  writeFileSync(
+    importFile,
+    transferFile([
+      {
+        sourcePath: "",
+        targetPath: target,
+        type: "Directory",
+        linkKind: "Junction",
+        createTime: "2026-12-15 15:34:33",
+      },
+    ]),
+    "utf8",
+  );
+
+  const { app, page } = await launchApp(appData, { MKL_IMPORT_FILE: importFile });
+  try {
+    await page.getByRole("button", { name: "增量导入", exact: true }).click();
+    await expect(page.getByTestId("link-row")).toHaveCount(1);
+    await page.getByTestId("link-row").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "打开 Source", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("没有记录 Source 路径");
+  } finally {
+    await app.close().catch(() => undefined);
+    await rm(workdir, { recursive: true, force: true }).catch(() => undefined);
+  }
+});

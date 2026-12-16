@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import AlertBar from "./components/AlertBar.vue";
 import AddLinkDialog from "./components/AddLinkDialog.vue";
 import ConfirmBubble from "./components/ConfirmBubble.vue";
@@ -49,14 +49,10 @@ const addPrefillSource = ref<string | null>(null);
 const helpOpen = ref(false);
 const menuState = ref<MenuState | null>(null);
 const confirmState = ref<ConfirmState | null>(null);
-const deleteButtonRef = ref<HTMLButtonElement | null>(null);
 let nextId = 1;
 
 const groups = computed(() => groupLinksBySource(views.value));
 const stats = computed(() => summarizeStates(views.value));
-const selectedLink = computed(
-  () => views.value.find((link) => link.id === selectedId.value) ?? null,
-);
 
 function toMessage(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
@@ -120,15 +116,15 @@ async function openLink(link: LinkView): Promise<void> {
   try {
     await window.api.openLink(link.id);
   } catch (error) {
-    pushAlert(`打开失败：${toMessage(error)}`);
+    pushAlert(`打开 Target 失败：${toMessage(error)}`);
   }
 }
 
-async function revealLink(link: LinkView): Promise<void> {
+async function openSourceLink(link: LinkView): Promise<void> {
   try {
-    await window.api.revealLink(link.id);
+    await window.api.openSourceLink(link.id);
   } catch (error) {
-    pushAlert(`定位失败：${toMessage(error)}`);
+    pushAlert(`打开 Source 失败：${toMessage(error)}`);
   }
 }
 
@@ -165,7 +161,7 @@ function onMenuAction(action: string): void {
   menuState.value = null;
   const { link, sourcePath } = menu;
   switch (action) {
-    case "open":
+    case "open-target":
       void openLink(link);
       break;
     case "copy-target":
@@ -174,8 +170,8 @@ function onMenuAction(action: string): void {
     case "copy-source":
       void copyText(sourcePath, "已复制 Source 路径");
       break;
-    case "reveal":
-      void revealLink(link);
+    case "open-source":
+      void openSourceLink(link);
       break;
     case "refresh":
       void refresh();
@@ -188,12 +184,9 @@ function onMenuAction(action: string): void {
   }
 }
 
-function askDelete(link: LinkView, anchor?: { x: number; y: number }): void {
+function askDelete(link: LinkView, anchor: { x: number; y: number }): void {
   menuState.value = null;
-  const rect = deleteButtonRef.value?.getBoundingClientRect();
-  const x = anchor?.x ?? (rect ? rect.left + rect.width / 2 : window.innerWidth - 200);
-  const y = anchor?.y ?? (rect ? rect.top : window.innerHeight - 120);
-  confirmState.value = { link, x, y };
+  confirmState.value = { link, x: anchor.x, y: anchor.y };
 }
 
 async function confirmDelete(): Promise<void> {
@@ -211,16 +204,6 @@ async function confirmDelete(): Promise<void> {
   } finally {
     busy.value = false;
   }
-}
-
-function openSelected(): void {
-  const link = selectedLink.value;
-  if (link) void openLink(link);
-}
-
-function deleteSelected(): void {
-  const link = selectedLink.value;
-  if (link) askDelete(link);
 }
 
 async function elevateApp(): Promise<void> {
@@ -264,42 +247,10 @@ async function importLinks(): Promise<void> {
   }
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return (
-    tag === "INPUT" ||
-    tag === "TEXTAREA" ||
-    tag === "SELECT" ||
-    tag === "BUTTON" ||
-    tag === "A" ||
-    target.isContentEditable
-  );
-}
-
-function onKeydown(event: KeyboardEvent): void {
-  if (event.key !== "Delete" && event.key !== "Enter") return;
-  if (addOpen.value || helpOpen.value || menuState.value || confirmState.value) return;
-  if (isEditableTarget(event.target)) return;
-  const link = selectedLink.value;
-  if (!link) return;
-  event.preventDefault();
-  if (event.key === "Delete") {
-    askDelete(link);
-  } else {
-    void openLink(link);
-  }
-}
-
 onMounted(async () => {
   await refresh(true);
   await loadInfo();
-  window.addEventListener("keydown", onKeydown);
   void window.api.log("info", "[ui] 应用已启动");
-});
-
-onUnmounted(() => {
-  window.removeEventListener("keydown", onKeydown);
 });
 </script>
 
@@ -345,25 +296,8 @@ onUnmounted(() => {
         <button type="button" :class="buttonClass" :disabled="busy" @click="openAddDialog(null)">
           添加链接
         </button>
-        <button
-          type="button"
-          :class="buttonClass"
-          :disabled="!selectedLink || busy"
-          @click="openSelected"
-        >
-          打开链接
-        </button>
         <button type="button" :class="buttonClass" :disabled="busy" @click="refresh()">
           校验 / 刷新
-        </button>
-        <button
-          ref="deleteButtonRef"
-          type="button"
-          :class="buttonClass"
-          :disabled="!selectedLink || busy"
-          @click="deleteSelected"
-        >
-          删除链接
         </button>
         <button type="button" :class="buttonClass" @click="helpOpen = true">使用说明</button>
         <button type="button" :class="buttonClass" :disabled="busy" @click="exportLinks">

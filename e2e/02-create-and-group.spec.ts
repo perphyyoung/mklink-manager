@@ -39,4 +39,25 @@ test("创建 Junction 并按同 Source 合并为一组", async ({ slot }) => {
   const rows = page.getByTestId("link-row");
   await expect(rows.nth(0)).toContainText(join(linksDir, "link-a"));
   await expect(rows.nth(1)).toContainText(join(linksDir, "link-b"));
+
+  await rows.nth(0).click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "链接操作", exact: true });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "打开 Target",
+    "打开 Source",
+    "复制 Target（链接路径）",
+    "复制 Source（源路径）",
+    "校验 / 刷新",
+    "删除链接",
+  ]);
+  await expect(
+    menu.getByRole("menuitem", { name: "在资源管理器中显示链接", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  await rows.first().click();
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("alertdialog", { name: "确认删除", exact: true })).toHaveCount(0);
 });
