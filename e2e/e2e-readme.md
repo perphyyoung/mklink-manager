@@ -5,10 +5,10 @@
 | 文件                             | 覆盖范围                                                                                 |
 | -------------------------------- | ---------------------------------------------------------------------------------------- |
 | `01-app-shell.spec.ts`           | 窗口骨架、空态、管理员提示、按钮初始状态、添加链接快捷填入、使用说明弹窗页签、对话框宽度 |
-| `02-create-and-group.spec.ts`    | 通过界面创建真实 Junction、同 Source 一对多合并（rowspan / 链接数 / 同源预填）、右键菜单  |
+| `02-create-and-group.spec.ts`    | 通过界面创建真实 Junction、同 Source 一对多合并（rowspan / 链接数 / 同源预填）、右键菜单 |
 | `03-validate-and-delete.spec.ts` | 状态校验（目标失效 / 恢复正常 / 链接不存在）、普通目录拒绝删除、删除链接保留 Source      |
 | `04-export-import.spec.ts`       | 全量导出与增量导入合并（`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE` 测试缝）、旧格式拒绝       |
-| `05-edit-link.spec.ts`           | 右键编辑链接：预填、改名与改 Source、目标占用校验                                      |
+| `05-edit-link.spec.ts`           | 双击 / 右键编辑链接：预填、改名与改 Source、目标占用校验                                 |
 
 ## 01-app-shell.spec.ts
 
@@ -54,11 +54,11 @@
 
 ## 05-edit-link.spec.ts
 
-验证右键「编辑链接」（复用添加链接对话框）：
+验证双击行 / 右键「编辑链接」（复用添加链接对话框）：
 
-- 创建真实 Junction（`edit-a`）后右键首项 `编辑链接`：弹窗标题「编辑链接」、提交按钮 `保存`；Source / Target 父文件夹 / 链接名称 / 类型（`junction`）/ 完整 Target 预览均正确预填
+- 创建真实 Junction（`edit-a`）后双击行：弹窗标题「编辑链接」、提交按钮 `保存`；Source / Target 父文件夹 / 链接名称 / 类型（`junction`）/ 完整 Target 预览均正确预填
 - 同时修改 Source 为另一个目录、链接名称改为 `edit-b` 并保存：弹窗关闭、旧 Target 不存在、新 Target 存在、行状态 `正常`、Source 分组显示新 Source
-- 再次编辑把链接名称改为已存在的普通目录 `occupied`：弹窗保持打开并显示 `Target 已存在`，取消后原记录与链接不变
+- 再次通过右键首项 `编辑链接` 打开，把链接名称改为已存在的普通目录 `occupied`：弹窗保持打开并显示 `Target 已存在`，取消后原记录与链接不变
 
 ## 约定
 

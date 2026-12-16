@@ -95,7 +95,10 @@ function onTabKeydown(event: KeyboardEvent, index: number): void {
       >
         <p>Source（源）是已经存在的真实文件 / 文件夹，数据实际存放的位置。</p>
         <p>Target（目标）是要新建的链接路径，最后一段是链接名称，不能已存在。</p>
-        <p>方向：Source → Target；双击 Target 会打开真实内容，删除链接不会删除 Source 里的内容。</p>
+        <p>
+          方向：Source → Target；双击行会打开编辑链接；右键菜单可打开 Target /
+          Source；删除链接不会删除 Source 里的内容。
+        </p>
         <p>
           同一个 Source 对应多个 Target 时，表格中的 Source 列合并为一格，行数即链接数；hover
           路径右侧的 + 图标可添加同源链接。

@@ -6,7 +6,7 @@ import type { LinkStateCode, LinkView } from "../lib/types";
 const props = defineProps<{ groups: LinkGroup[]; selectedId: number | null }>();
 const emit = defineEmits<{
   select: [id: number];
-  open: [link: LinkView];
+  edit: [link: LinkView];
   menu: [payload: { x: number; y: number; link: LinkView; sourcePath: string }];
   addSameSource: [sourcePath: string];
 }>();
@@ -107,7 +107,7 @@ function sourceText(sourcePath: string): string {
         class="cursor-pointer"
         :class="[rowClass(link), rowDividerClass(group, index, groupIndex)]"
         @click="emit('select', link.id)"
-        @dblclick="emit('open', link)"
+        @dblclick="emit('edit', link)"
         @contextmenu.prevent="
           emit('menu', {
             x: $event.clientX,

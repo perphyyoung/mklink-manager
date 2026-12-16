@@ -19,8 +19,7 @@ test("右键编辑链接：预填、改名与改 Source、目标占用校验", a
   const row = page.getByTestId("link-row");
   await expect(row).toHaveCount(1);
 
-  await row.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "编辑链接", exact: true }).click();
+  await row.dblclick();
   const dialog = page.getByRole("dialog", { name: "编辑链接", exact: true });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("Source 路径", { exact: true })).toHaveValue(sourceA);

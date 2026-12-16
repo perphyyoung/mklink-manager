@@ -45,7 +45,7 @@ D:\skills-hub\modern-web-guidance\skills\modern-web-guidance
                                   └─► C:\Users\py\.codebuddy\skills\modern-web-guidance
 ```
 
-两个 Target 共用同一个 Source，合并为一格显示；双击任一 Target 等效打开 Source 的真实内容；删除链接不影响 Source 数据。
+两个 Target 共用同一个 Source，合并为一格显示；双击任一 Target 行打开编辑链接对话框，右键菜单可打开 Target / Source；删除链接不影响 Source 数据。
 
 ## 2. MVP 范围
 
@@ -56,7 +56,7 @@ D:\skills-hub\modern-web-guidance\skills\modern-web-guidance
 - 添加链接：Source（输入或浏览文件夹 / 文件）、Target 父文件夹 + 链接名称（或完整 Target）、类型选择（自动 / 目录符号链接 / 目录联接 / 文件符号链接）；创建前校验与警告确认
 - 编辑链接：右键菜单首项打开与添加链接相同的弹窗，预填 Source / Target 父文件夹 + 名称 / 类型；保存时同步移动或重建实际链接并更新记录；`NotLink` / `BadLink` 拒绝编辑，`Missing` / `Invalid` 按新值创建
 - 删除链接：只删链接本身（安全判定同来源）；链接不存在时确认后只删记录；普通路径与其他重解析点拒绝删除
-- 打开 Target（双击、右键菜单）、打开 Source（右键菜单）、右键菜单复制 Target / Source 路径、校验·刷新、右键菜单「删除链接」；底部不提供「打开链接」「删除链接」按钮；行 Enter / Delete 不触发打开或删除
+- 打开 Target（右键菜单）、打开 Source（右键菜单）、双击行编辑链接、右键菜单复制 Target / Source 路径、校验·刷新、右键菜单「删除链接」；底部不提供「打开链接」「删除链接」按钮；行 Enter / Delete 不触发打开或删除
 - 校验 / 刷新（实时重新读取每条链接的状态，不落库）
 - 管理员状态提示（顶部）、以管理员身份重启
 - 使用说明（居中弹窗，宽度 90% 可用宽度；5 个横向页签：快速上手 / 创建链接 / 链接类型 / 注意事项 / 状态说明）
@@ -215,7 +215,7 @@ CREATE INDEX idx_links_target ON links(target_path);
    - 组内各行：状态（色点 + 文案；tooltip 显示检测详情，左右居中）、Target 路径（省略 + tooltip）、类型文案（只显示中文，最长 6 字：`目录联接` / `目录符号链接` / `文件符号链接` / `未知链接`，左右居中）、创建时间（`yyyy-MM-dd HH:mm:ss`）。
    - 分隔线：表头与数据行每列之间有竖向列线（`slate-800`），组间线与表头底线为 `slate-700`，组内行线为 `slate-800`；最后一行下方也显示行线；类型列宽按最长 6 字设计（`w-32`）。
    - 组间用分隔线或交替底色区分；组内行间细线；合并单元格顶部对齐。
-   - 行交互：单击选中 Target 行；双击打开 Target；右键弹出菜单；键盘 Enter / Delete 不触发打开或删除。点击合并的 Source 单元格不改变 Target 选中状态。
+   - 行交互：单击选中 Target 行；双击打开编辑链接；右键弹出菜单；键盘 Enter / Delete 不触发打开或删除。点击合并的 Source 单元格不改变 Target 选中状态。
    - 空态：表格区域居中显示「暂无链接记录，点击“添加链接”创建」。
    - 列宽：状态约 96px、Source / Target 弹性（最小宽度约 180px）、类型约 150px、创建时间约 150px。
 3. **底部操作栏**（按钮沿用来源并补导出 / 导入，已下线「打开链接」「删除链接」）：`添加链接` / `校验 / 刷新` / `使用说明` / `全量导出` / `增量导入` / `以管理员身份重启`（已管理员时隐藏或禁用，顶部显示绿色状态）。删除仅通过右键菜单。
@@ -430,7 +430,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 - 同步盘或网络路径警告出现：取消则不创建且无记录；继续创建成功。
 - 校验 / 刷新：手工删除 Source → 对应行「目标失效」；恢复 Source → 回到「正常」；手工删除 Target → 「链接不存在」；用普通目录替换 Target → 「不是链接」且删除被拒；手工把链接改指另一目录 → 「记录不一致」，tooltip 显示实际指向与记录值；嵌套链接链内层失效 → 「目标失效」。
 - 删除：确认后只删除链接本身，Source 内容不变；链接不存在时确认后只删记录；Target 为普通文件 / 文件夹 / 其他重解析点时拒绝并提示；删除失败不删记录。
-- 右键菜单七项（`编辑链接` / `打开 Target` / `打开 Source` / 复制 Target / 复制 Source / 校验·刷新 / 删除链接）、双击打开 Target、右键菜单复制路径与删除均可用；底部无「打开链接」「删除链接」按钮；行 Enter 不打开 Target、Delete 不触发删除；「打开 Source」对空 Source 记录提示无法打开。
+- 右键菜单七项（`编辑链接` / `打开 Target` / `打开 Source` / 复制 Target / 复制 Source / 校验·刷新 / 删除链接）、双击行打开编辑链接、右键菜单复制路径与删除均可用；底部无「打开链接」「删除链接」按钮；行 Enter 不打开 Target、Delete 不触发删除；「打开 Source」对空 Source 记录提示无法打开。
 - 编辑链接：右键首项打开「编辑链接」弹窗，Source / Target 父文件夹与名称 / 类型 / 完整 Target 预览正确预填；修改链接名称或 Source 保存后实际链接移动到新 Target 或重新指向新 Source，列表行与 Source 分组更新、状态正常、原 `createTime` 保留；目标被其他文件占用或与其他记录冲突时拒绝并留在表单显示错误；`NotLink` / `BadLink` 记录编辑被拒绝；取消编辑磁盘与记录不变；`Missing` / `Invalid` 记录保存后按新值创建链接。
 - 使用说明弹窗可打开 / 关闭：居中、宽度为可用宽度 90%、5 个横向页签（快速上手 / 创建链接 / 链接类型 / 注意事项 / 状态说明），默认快速上手，支持点击与左右方向键切换，包含相同 Source 合并显示说明；内容超出高度时内部滚动。
 - 全量导出：点击后选保存路径生成 JSON，`format` 为 `mklink-manager-links`、`version` 为 1，`links` 包含全部登记字段且不含 `id` / 状态字段；空库导出 `links: []`。
@@ -461,10 +461,11 @@ CREATE INDEX idx_links_target ON links(target_path);
 | D14 | 非 MVP 能力 | 搜索、排序、批量操作、组级删除、折叠、自动发现、文件监听、修复记录不一致等一律留后续 | 2026-12-15 |
 | D15 | 提权重启保持数据目录与 dev 判定一致 | 保留整进程提权方案；UAC 提升后的进程不继承自定义环境变量；dev 判定改为 `process.defaultApp === true \|\| ELECTRON_RENDERER_URL`；`app:elevate` 只转发 `--mkl-data-dir`（必传），不转发 dev URL（`electron-vite dev` 随旧实例退出会关闭 dev server，转发会导致新窗口白屏）；日志 dev / e2e 路径改用 `app.getAppPath()`；数据库打开失败弹错误框并退出；release 提权重启已手动验证正常 | 2026-12-16 |
 | D16 | 下线旧配置导入，改为全量导出 + 增量导入 | 移除 `legacy:import`、`parseLegacyConfig` 与旧 `symlinks.json` 兼容；导出全部登记记录为 `mklink-manager-links` v1 JSON（不含 `id` 与运行时状态）；增量导入按 Target 合并：新增 / 同源元数据更新 / 补空 Source / 一致跳过 / 异源冲突保留本地 / 无效跳过；本地缺失记录不删、不触碰磁盘链接；e2e 用 `MKL_EXPORT_FILE` / `MKL_IMPORT_FILE` | 2026-12-16 |
-| D17 | 右键菜单改为打开 Target / 打开 Source，下线底部打开按钮 | 右键前两项相邻：`打开 Target`（`links:open` → `shell.openPath(targetPath)`）与 `打开 Source`（`links:open-source` → `shell.openPath(sourcePath)`，空 Source 报错）；移除「在资源管理器中显示链接」与 `links:reveal`；下线底部「打开链接」按钮，双击仍打开 Target | 2026-12-16 |
+| D17 | 右键菜单改为打开 Target / 打开 Source，下线底部打开按钮（双击已由 D21 改为编辑链接） | 右键前两项相邻：`打开 Target`（`links:open` → `shell.openPath(targetPath)`）与 `打开 Source`（`links:open-source` → `shell.openPath(sourcePath)`，空 Source 报错）；移除「在资源管理器中显示链接」与 `links:reveal`；下线底部「打开链接」按钮 | 2026-12-16 |
 | D18 | 下线底部删除按钮与行 Enter 打开（键盘 Delete 已由 D19 下线） | 底部操作栏移除「删除链接」，删除统一走右键菜单；删除确认气泡锚定右键点击位置；行 Enter 不再打开 Target，双击保留 | 2026-12-16 |
 | D19 | 下线行 Delete 键盘删除 | 移除全局 keydown 监听与选中行删除逻辑，删除唯一的显式入口是右键菜单「删除链接」；确认气泡只锚定右键点击位置 | 2026-12-16 |
 | D20 | 右键首项新增编辑链接，复用链接对话框并同步磁盘 | 右键首项 `编辑链接` 复用 `LinkDialog`（编辑预填 Source / Target 拆分 / 类型；标题「编辑链接」、按钮「保存」）；`links:checkUpdate` / `links:update` 校验允许旧 Target 自身存在，`NotLink` / `BadLink` 拒绝编辑；PowerShell `update` 按目标是否变化先建新或临时链接再安全删旧，失败清理与回滚；DB `updateLink` 保留 `createTime` 并检查 Target 唯一；磁盘成功写库失败尝试回滚磁盘 | 2026-12-16 |
+| D21 | 行双击改为编辑链接 | `LinkTable` 行双击发出 `edit`（原 `open`），`App` 绑定到 `openEditDialog`，与右键首项「编辑链接」共用弹窗；打开 Target / Source 仅保留右键菜单入口；单击选中与右键菜单不变 | 2026-12-16 |
 
 无待确认项。
 
@@ -499,7 +500,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 | 校验 / 刷新 | `Get-LinkState` 7 种状态与 tooltip 详情 | 保留（主进程批量 PowerShell 校验） |
 | 类型显示 | `目录联接 (Junction)` / `目录符号链接` / `文件符号链接` / 未知 | 表格类型列改纯中文（`目录联接` / `目录符号链接` / `文件符号链接` / `未知链接`），最长 6 字、列内居中 |
 | 删除 | 只删重解析点，拒绝普通路径 / 其他重解析点；链接不存在时只删记录 | 保留（Safety 规则与文案一致）；确认交互改为 ConfirmBubble |
-| 打开 / 复制 / 定位 / 双击 / Enter / Delete / 右键菜单 | 有 | 保留打开、复制、双击 / 右键菜单；右键改为 `打开 Target` / `打开 Source`（相邻），下线「在资源管理器中显示链接」、底部「打开链接」「删除链接」按钮与行 Enter / Delete 快捷键 |
+| 打开 / 复制 / 定位 / 双击 / Enter / Delete / 右键菜单 | 有 | 保留打开、复制、右键菜单；双击改为打开编辑链接；右键含 `打开 Target` / `打开 Source`（相邻），下线「在资源管理器中显示链接」、底部「打开链接」「删除链接」按钮与行 Enter / Delete 快捷键 |
 | 管理员提示与以管理员身份重启 | 有 | 保留（顶部状态 + 底部按钮 / UAC 重启） |
 | 使用说明 | 4 标签弹窗（快速上手 / 创建链接 / 链接类型 / 注意事项 + 状态说明） | 居中弹窗承载同样内容 + 合并显示说明，5 个横向页签，宽度 90% 可用宽度 |
 | 配置存储 | `symlinks.json`（优先脚本目录，可写失败回退 LOCALAPPDATA/TEMP） | `mkl.db`（SQLite，dev `mkl-data/`、release `userData`）；支持全量导出 / 增量导入 JSON 合并；旧 `symlinks.json` 导入已下线 |
@@ -532,7 +533,7 @@ MVP 已实现（2026-12-15）。
 验证结果：
 
 - `pnpm check`：format / oxlint / eslint / vue-tsc / vitest / electron-vite build 全绿
-- `pnpm e2e`：全部通过（01 窗口骨架与空态、添加链接快捷填入 Source 最后一段、使用说明弹窗、添加链接对话框宽度随主窗口变化；02 创建 Junction 与同源一对多合并；03 状态校验与安全删除；04 全量导出与增量导入合并、旧格式拒绝；05 右键编辑链接预填、改名改 Source 与目标占用校验）
+- `pnpm e2e`：全部通过（01 窗口骨架与空态、添加链接快捷填入 Source 最后一段、使用说明弹窗、添加链接对话框宽度随主窗口变化；02 创建 Junction 与同源一对多合并；03 状态校验与安全删除；04 全量导出与增量导入合并、旧格式拒绝；05 双击 / 右键编辑链接预填、改名改 Source 与目标占用校验）
 - 未执行：`pnpm release` 打包（由用户手动执行）；管理员模式下的符号链接创建与「以管理员身份重启」为手动验收项（当前环境非管理员且未开开发者模式）；`pnpm dev` 未单独冒烟（e2e 以构建产物启动真实 Electron）
 
 落地备注：

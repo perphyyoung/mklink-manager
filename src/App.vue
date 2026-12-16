@@ -305,7 +305,7 @@ onMounted(async () => {
         :groups="groups"
         :selected-id="selectedId"
         @select="selectLink"
-        @open="openLink"
+        @edit="openEditDialog"
         @menu="openMenu"
         @add-same-source="openAddDialog"
       />
