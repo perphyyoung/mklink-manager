@@ -15,6 +15,10 @@ test("创建 Junction 并按同 Source 合并为一组", async ({ slot }) => {
   const firstRow = page.getByTestId("link-row").first();
   await expect(firstRow.getByText("正常", { exact: true })).toBeVisible();
   await expect(firstRow).toContainText("目录联接");
+  const headerAlignments = await page
+    .getByRole("columnheader")
+    .evaluateAll((headers) => headers.map((header) => getComputedStyle(header).textAlign));
+  expect(headerAlignments).toEqual(["center", "center", "center", "center", "center"]);
   const sourceCell = page.getByTestId("source-cell");
   await expect(sourceCell).toHaveCount(1);
   await expect(sourceCell).toHaveAttribute("rowspan", "1");

@@ -2,14 +2,15 @@
 
 每个文件对应一类场景。两位数字前缀只表示阅读顺序，与执行顺序无关——Playwright 并行跑。
 
-| 文件                             | 覆盖范围                                                                                 |
-| -------------------------------- | ---------------------------------------------------------------------------------------- |
-| `01-app-shell.spec.ts`           | 窗口骨架、空态、管理员提示、按钮初始状态、添加链接快捷填入、使用说明弹窗页签、对话框宽度 |
-| `02-create-and-group.spec.ts`    | 通过界面创建真实 Junction、同 Source 一对多合并（rowspan / 链接数 / 同源预填）、右键菜单 |
-| `03-validate-and-delete.spec.ts` | 状态校验、安全删除、`不是链接` 移除条目、移除条目保留实际链接与 Source                   |
-| `04-export-import.spec.ts`       | 全量导出与增量导入合并（`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE` 测试缝）、旧格式拒绝       |
-| `05-edit-link.spec.ts`           | 双击 / 右键编辑链接：预填、改名与改 Source、目标占用校验                                 |
-| `06-edit-rebuild.spec.ts`        | 编辑保存重建：记录不一致时直接保存重建、Target 不变只改 Source 重建                      |
+| 文件                             | 覆盖范围                                                                                    |
+| -------------------------------- | ------------------------------------------------------------------------------------------- |
+| `01-app-shell.spec.ts`           | 窗口骨架、空态、管理员提示、按钮初始状态、添加链接快捷填入、使用说明弹窗页签、对话框宽度    |
+| `02-create-and-group.spec.ts`    | 通过界面创建真实 Junction、同 Source 一对多合并（rowspan / 链接数 / 同源预填）、右键菜单    |
+| `03-validate-and-delete.spec.ts` | 状态校验、安全删除、`不是链接` 移除条目、移除条目保留实际链接与 Source                      |
+| `04-export-import.spec.ts`       | 全量导出与增量导入合并（`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE` 测试缝）、旧格式拒绝          |
+| `05-edit-link.spec.ts`           | 双击 / 右键编辑链接：预填、改名与改 Source、目标占用校验                                    |
+| `06-edit-rebuild.spec.ts`        | 编辑保存重建：记录不一致时直接保存重建、Target 不变只改 Source 重建                         |
+| `07-source-sort.spec.ts`         | 表头全居中、Source 三态排序（仅箭头 / `aria-sort` / `data-sort-state`）、重启恢复与原序删键 |
 
 ## 01-app-shell.spec.ts
 
@@ -29,7 +30,7 @@
 验证创建 Junction 与 Source 合并：
 
 - 在 `slot.base` 下建临时 Source 目录与链接父目录，通过 `添加链接` 对话框创建 `link-a`（自动类型 → Junction）
-- 行状态 `正常`，类型 `目录联接`；Source 列 `rowspan="1"`，不显示链接数徽标
+- 行状态 `正常`，类型 `目录联接`；5 个表头计算样式 `text-align` 均为 `center`；Source 列 `rowspan="1"`，不显示链接数徽标
 - Source / Target 路径末段仅颜色区分：整段路径连续单行显示；`source-cell` 与 `target-cell` 各有一个 `path-leaf`，文本分别为 `source-a` / `link-a`，完整路径保留在 `title` tooltip；后续 `link-b` 行 Target 末段为 `link-b`
 - hover Source 单元格后点右侧 `+` 图标按钮（`title` / `aria-label` 为 `添加同源链接`），Source 预填；再创建 `link-b`
 - 两行记录只有一个 Source 单元格（`rowspan="2"`，不显示链接数徽标），状态栏 `共 1 个 Source · 2 条链接`，两行 Target 分别正确
@@ -70,6 +71,16 @@
 
 - 创建 Junction 后手动把 Target 改指另一 Source → 刷新显示 `记录不一致` → 双击打开编辑弹窗不改字段直接 `保存` → 按记录 Source 重建链接、行恢复 `正常`，从 Target 路径读取到记录 Source 的标记文件内容
 - Target 不变只把 Source 改为另一目录并保存 → Target 路径不变、行状态 `正常`，从 Target 路径读取到新 Source 的标记文件内容，原 Source 内容保留
+
+## 07-source-sort.spec.ts
+
+验证表头居中与 Source 表头三态循环排序（`MKL_IMPORT_FILE` 测试缝导入多条不同 Source 记录，含空 Source）：
+
+- 初始 `aria-sort="none"`、按钮 `data-sort-state="original"`；按钮文本仅为 `Source（源路径 / 真实数据）`（无状态文字与 `title` 说明）；Source 组按首次出现顺序：`beta` / `alpha\10` / `alpha\2` / 空 Source / `gamma`
+- 点 `Source 排序` 按钮 → `aria-sort="ascending"`、`data-sort-state="asc"`，`localStorage["mkl.sourceSort"] === "asc"`；组顺序 `alpha\2` / `alpha\10` / `beta` / `gamma` / 空 Source（数字自然排序，空 Source 最后，`beta` 组 `rowspan="2"` 不变）
+- 关闭应用后用同一 `appData` 重启（不再导入）→ 6 行 5 组自动恢复，`aria-sort="ascending"`、`data-sort-state="asc"`、顺序保持升序
+- 再点 → `aria-sort="descending"`、`data-sort-state="desc"`；组顺序 `gamma` / `beta` / `alpha\10` / `alpha\2` / 空 Source
+- 再点 → `aria-sort="none"`、`data-sort-state="original"`；恢复首次出现顺序，按钮文本仍只有表头名称，`localStorage["mkl.sourceSort"]` 被删除（`null`）
 
 ## 约定
 

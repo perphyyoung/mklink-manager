@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import type { LinkGroup } from "../lib/group";
+import { computed, ref } from "vue";
+import {
+  nextSourceSort,
+  parseSourceSortMode,
+  serializeSourceSortMode,
+  sortSourceGroups,
+  SOURCE_SORT_STORAGE_KEY,
+  type LinkGroup,
+  type SourceSortMode,
+} from "../lib/group";
 import { linkKindText, linkStateTone, sourceDisplayPath } from "../lib/state";
 import type { LinkStateCode, LinkView } from "../lib/types";
 import PathText from "./PathText.vue";
@@ -11,6 +20,36 @@ const emit = defineEmits<{
   menu: [payload: { x: number; y: number; link: LinkView; sourcePath: string }];
   addSameSource: [sourcePath: string];
 }>();
+
+function loadSourceSort(): SourceSortMode {
+  try {
+    return parseSourceSortMode(localStorage.getItem(SOURCE_SORT_STORAGE_KEY));
+  } catch {
+    return "original";
+  }
+}
+
+function saveSourceSort(mode: SourceSortMode): void {
+  try {
+    const value = serializeSourceSortMode(mode);
+    if (value === null) localStorage.removeItem(SOURCE_SORT_STORAGE_KEY);
+    else localStorage.setItem(SOURCE_SORT_STORAGE_KEY, value);
+  } catch {
+    /* 存储不可用时保留本次会话排序 */
+  }
+}
+
+const sourceSort = ref<SourceSortMode>(loadSourceSort());
+const displayGroups = computed(() => sortSourceGroups(props.groups, sourceSort.value));
+const sourceAriaSort = computed(() =>
+  sourceSort.value === "asc" ? "ascending" : sourceSort.value === "desc" ? "descending" : "none",
+);
+
+function toggleSourceSort(): void {
+  const next = nextSourceSort(sourceSort.value);
+  sourceSort.value = next;
+  saveSourceSort(next);
+}
 
 function rowClass(link: LinkView): string {
   return link.id === props.selectedId ? "bg-sky-950/60" : "hover:bg-slate-900/60";
@@ -68,13 +107,69 @@ function sourceText(sourcePath: string): string {
         </th>
         <th
           scope="col"
-          class="sticky top-0 z-10 border-r border-b border-b-slate-700 border-r-slate-800 bg-slate-900 px-3 py-2 text-left text-xs font-medium text-slate-400"
+          :aria-sort="sourceAriaSort"
+          class="sticky top-0 z-10 border-r border-b border-b-slate-700 border-r-slate-800 bg-slate-900 px-3 py-2 text-center text-xs font-medium text-slate-400"
         >
-          Source（源路径 / 真实数据）
+          <button
+            type="button"
+            aria-label="Source 排序"
+            data-testid="source-sort-button"
+            :data-sort-state="sourceSort"
+            class="inline-flex items-center justify-center gap-1 rounded px-1 py-0.5 text-xs font-medium text-slate-400 hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
+            @click="toggleSourceSort"
+          >
+            <span>Source（源路径 / 真实数据）</span>
+            <span
+              class="inline-flex shrink-0 items-center"
+              :class="sourceSort === 'original' ? 'text-slate-500' : 'text-sky-300'"
+            >
+              <svg
+                v-if="sourceSort === 'asc'"
+                class="h-3.5 w-3.5 shrink-0"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M8 13V3M4.5 6.5L8 3l3.5 3.5" />
+              </svg>
+              <svg
+                v-else-if="sourceSort === 'desc'"
+                class="h-3.5 w-3.5 shrink-0"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M8 3v10M4.5 9.5L8 13l3.5-3.5" />
+              </svg>
+              <svg
+                v-else
+                class="h-3.5 w-3.5 shrink-0"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M5 3.5L2.5 6M5 3.5L7.5 6M5 3.5v9M11 12.5l2.5-2.5M11 12.5L8.5 10M11 12.5v-9"
+                />
+              </svg>
+            </span>
+          </button>
         </th>
         <th
           scope="col"
-          class="sticky top-0 z-10 border-r border-b border-b-slate-700 border-r-slate-800 bg-slate-900 px-3 py-2 text-left text-xs font-medium text-slate-400"
+          class="sticky top-0 z-10 border-r border-b border-b-slate-700 border-r-slate-800 bg-slate-900 px-3 py-2 text-center text-xs font-medium text-slate-400"
         >
           Target（链接路径 / 新建）
         </th>
@@ -86,20 +181,20 @@ function sourceText(sourcePath: string): string {
         </th>
         <th
           scope="col"
-          class="sticky top-0 z-10 border-b border-b-slate-700 bg-slate-900 px-3 py-2 text-left text-xs font-medium text-slate-400"
+          class="sticky top-0 z-10 border-b border-b-slate-700 bg-slate-900 px-3 py-2 text-center text-xs font-medium text-slate-400"
         >
           创建时间
         </th>
       </tr>
     </thead>
-    <tbody v-if="groups.length === 0">
+    <tbody v-if="displayGroups.length === 0">
       <tr>
         <td colspan="5" class="px-3 py-10 text-center text-sm text-slate-500">
           暂无链接记录，点击“添加链接”创建
         </td>
       </tr>
     </tbody>
-    <tbody v-for="(group, groupIndex) in groups" v-else :key="group.key">
+    <tbody v-for="(group, groupIndex) in displayGroups" v-else :key="group.key">
       <tr
         v-for="(link, index) in group.links"
         :key="link.id"
