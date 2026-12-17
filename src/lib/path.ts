@@ -74,6 +74,22 @@ export function splitParentAndName(raw: string): { parent: string; name: string 
   return { parent, name: base.slice(index + 1) };
 }
 
+/** 保留原始字符，拆出路径前缀、最后一段与尾部分隔符；盘符根与空串无 leaf */
+export function splitPathTail(raw: string): { prefix: string; leaf: string; suffix: string } {
+  if (raw.trim() === "") return { prefix: "", leaf: "", suffix: "" };
+  let end = raw.length;
+  while (end > 0 && (raw[end - 1] === "\\" || raw[end - 1] === "/")) end -= 1;
+  if (end === 0) return { prefix: raw, leaf: "", suffix: "" };
+  let start = end - 1;
+  while (start >= 0 && raw[start] !== "\\" && raw[start] !== "/") start -= 1;
+  const leafStart = start + 1;
+  const candidate = raw.slice(leafStart, end);
+  if (leafStart === 0 && /^[A-Za-z]:$/.test(candidate)) {
+    return { prefix: raw, leaf: "", suffix: "" };
+  }
+  return { prefix: raw.slice(0, leafStart), leaf: candidate, suffix: raw.slice(end) };
+}
+
 /** 分组键：统一分隔符、去尾斜杠、忽略大小写；空 Source 返回空串 */
 export function canonicalSourceKey(sourcePath: string): string {
   const trimmed = sourcePath.trim();

@@ -30,6 +30,7 @@
 
 - 在 `slot.base` 下建临时 Source 目录与链接父目录，通过 `添加链接` 对话框创建 `link-a`（自动类型 → Junction）
 - 行状态 `正常`，类型 `目录联接`；Source 列 `rowspan="1"`，不显示链接数徽标
+- Source / Target 路径末段仅颜色区分：整段路径连续单行显示；`source-cell` 与 `target-cell` 各有一个 `path-leaf`，文本分别为 `source-a` / `link-a`，完整路径保留在 `title` tooltip；后续 `link-b` 行 Target 末段为 `link-b`
 - hover Source 单元格后点右侧 `+` 图标按钮（`title` / `aria-label` 为 `添加同源链接`），Source 预填；再创建 `link-b`
 - 两行记录只有一个 Source 单元格（`rowspan="2"`，不显示链接数徽标），状态栏 `共 1 个 Source · 2 条链接`，两行 Target 分别正确
 - 右键行弹出菜单，八项按顺序为 `编辑链接` / `打开 Target` / `打开 Source` / `复制 Target（链接路径）` / `复制 Source（源路径）` / `校验 / 刷新` / `移除条目` / `删除链接`，分三组带分隔线，不再有 `在资源管理器中显示链接`，Esc 关闭

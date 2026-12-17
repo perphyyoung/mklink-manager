@@ -2,6 +2,7 @@
 import type { LinkGroup } from "../lib/group";
 import { linkKindText, linkStateTone, sourceDisplayPath } from "../lib/state";
 import type { LinkStateCode, LinkView } from "../lib/types";
+import PathText from "./PathText.vue";
 
 const props = defineProps<{ groups: LinkGroup[]; selectedId: number | null }>();
 const emit = defineEmits<{
@@ -135,11 +136,12 @@ function sourceText(sourcePath: string): string {
           class="border-r border-r-slate-800 bg-slate-900/50 px-3 py-2 align-top"
         >
           <div class="group flex items-center gap-1">
-            <span
-              class="min-w-0 flex-1 truncate font-medium text-slate-100"
+            <PathText
+              class="min-w-0 flex-1 font-medium"
+              :text="sourceText(group.sourcePath)"
+              :tone="group.sourcePath.trim() === '' ? 'muted' : 'source'"
               :title="sourceText(group.sourcePath)"
-              >{{ sourceText(group.sourcePath) }}</span
-            >
+            />
             <button
               v-if="group.key !== ''"
               type="button"
@@ -162,8 +164,10 @@ function sourceText(sourcePath: string): string {
             </button>
           </div>
         </td>
-        <td class="border-r border-r-slate-800 px-3 py-2 align-top">
-          <div class="truncate" :title="link.targetPath">{{ link.targetPath }}</div>
+        <td class="border-r border-r-slate-800 px-3 py-2 align-top" data-testid="target-cell">
+          <div class="min-w-0" :title="link.targetPath">
+            <PathText :text="link.targetPath" tone="target" />
+          </div>
         </td>
         <td class="border-r border-r-slate-800 px-3 py-2 text-center align-top">
           <div class="truncate">{{ kindText(link) }}</div>

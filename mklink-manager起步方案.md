@@ -199,6 +199,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 
 - 输入规范化：trim、去首尾引号、展开环境变量、`path.win32` 归一、去尾斜杠（根除外）、判断绝对路径（`X:\...` 或 `\\...`）。
 - 编辑预填拆分：`splitParentAndName` 把 Target 完整路径拆成父目录与最后一段名称（兼容正斜杠、尾斜杠、盘符根与 UNC）。
+- 表格显示拆分：`splitPathTail` 保留原始字符拆出 prefix / leaf / suffix（尾分隔符归 suffix，盘符根与空串无 leaf），供 Source / Target 最后一段仅按颜色区分使用（整段路径连续单行显示）。
 - 名称校验（见 4.2 第 4 条）。
 - 分组键：小写化 + 统一分隔符 + 去尾斜杠。
 - 包含判定：`isInside(child, parent)`（大小写不敏感、按路径段比较，避免 `C:\ab` 误判为 `C:\a` 的子路径）。
@@ -213,8 +214,8 @@ CREATE INDEX idx_links_target ON links(target_path);
 1. **顶部 header**：左侧标题「符号链接管理器」；右侧管理员状态：非管理员显示 `● 未以管理员运行：目录联接可用，其他类型链接可能需要提升`，管理员显示 `● 已以管理员身份运行`（配色见 [design.md 颜色约定](design.md#颜色约定)）。标题下方副标题：`Source（源）= 已存在的真实文件/文件夹 → Target（目标）= 要新建的链接路径（不能已存在）`。副标题沿用来源，管理员提示按本方案文案。
 2. **链接表格**（唯一滚动容器，表头 sticky）：
    - 列顺序沿用来源：`状态 | Source（源路径 / 真实数据） | Target（链接路径 / 新建） | 类型 | 创建时间`。
-   - **Source 列按组纵向合并**：同一 Source 组在表格中展开为 `tbody`；组内第一行的 Source 单元格设置 `rowSpan = 组内记录数`，其余行不渲染 Source 单元格。合并单元格内容：Source 路径（单行省略，hover 显示完整路径）与右侧 24px `+` 图标按钮（默认透明占位，hover 或键盘聚焦显示；`title` / `aria-label` 为 `添加同源链接`，点击打开添加对话框并预填该 Source）；空 Source 组不显示按钮；不显示链接数徽标。
-   - 组内各行：状态（色点 + 文案；tooltip 显示检测详情，左右居中）、Target 路径（省略 + tooltip）、类型文案（只显示中文，最长 6 字：`目录联接` / `目录符号链接` / `文件符号链接` / `未知链接`，左右居中）、创建时间（`yyyy-MM-dd HH:mm:ss`）。
+   - **Source 列按组纵向合并**：同一 Source 组在表格中展开为 `tbody`；组内第一行的 Source 单元格设置 `rowSpan = 组内记录数`，其余行不渲染 Source 单元格。合并单元格内容：Source 路径（整段连续单行末尾省略，仅末段用颜色区分 emerald-200，完整路径放 tooltip）与右侧 24px `+` 图标按钮（默认透明占位，hover 或键盘聚焦显示；`title` / `aria-label` 为 `添加同源链接`，点击打开添加对话框并预填该 Source）；空 Source 组不显示按钮，占位「（未记录 Source）」弱色不高亮；不显示链接数徽标。
+   - 组内各行：状态（色点 + 文案；tooltip 显示检测详情，左右居中）、Target 路径（整段连续单行末尾省略，仅末段用颜色区分 cyan-200，完整路径放 tooltip）、类型文案（只显示中文，最长 6 字：`目录联接` / `目录符号链接` / `文件符号链接` / `未知链接`，左右居中）、创建时间（`yyyy-MM-dd HH:mm:ss`）。
    - 分隔线：表头与数据行每列之间有竖向列线（`slate-800`），组间线与表头底线为 `slate-700`，组内行线为 `slate-800`；最后一行下方也显示行线；类型列宽按最长 6 字设计（`w-32`）。
    - 组间用分隔线或交替底色区分；组内行间细线；合并单元格顶部对齐。
    - 行交互：单击选中 Target 行；双击打开编辑链接；右键弹出菜单；键盘 Enter / Delete 不触发打开或删除。点击合并的 Source 单元格不改变 Target 选中状态。
@@ -437,6 +438,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 - 删除：确认后只删除链接本身，Source 内容不变；链接不存在时确认后只删记录；Target 为普通文件 / 文件夹 / 其他重解析点时 `删除链接` 拒绝并提示；删除失败不删记录。
 - 移除条目：所有状态右键菜单都有 `移除条目`；确认气泡标题与按钮为 `移除条目`，说明不删除实际链接 / Target 路径 / Source 内容；确认后仅数据库记录移除、行消失；真实链接或普通目录及其中的文件仍留在磁盘，Source 内容不变。
 - 右键菜单八项（`编辑链接` / `打开 Target` / `打开 Source` / 复制 Target / 复制 Source / 校验·刷新 / 移除条目 / 删除链接，分三组带分隔线）、双击行打开编辑链接、右键菜单复制路径、删除与移除均可用；底部无「打开链接」「删除链接」按钮；行 Enter 不打开 Target、Delete 不触发删除；「打开 Source」对空 Source 记录提示无法打开。
+- 路径末段着色：Source 与 Target 路径最后一段仅用颜色区分（emerald-200 / cyan-200），前缀与尾分隔符 slate-300；整段路径连续单行显示、末尾统一省略，不拆分布局、不改变字重；完整路径仍在 `title` tooltip；空 Source 占位「（未记录 Source）」弱色不高亮。
 - 界面配色：右键菜单、底部按钮、Toast、弹窗、确认气泡、Alert 与状态色遵循 [design.md 颜色约定](design.md#颜色约定)（色点 / 色条 / 图标 / 文字多重编码、focus-visible ring、对比度 ≥ 4.5:1）。
 - 编辑链接：双击行或右键首项打开「编辑链接」弹窗，Source / Target 父文件夹与名称 / 类型 / 完整 Target 预览正确预填；修改链接名称或 Source 保存后实际链接移动到新 Target 或重新指向新 Source，列表行与 Source 分组更新、状态正常、原 `createTime` 保留；目标被其他文件占用或与其他记录冲突时拒绝并留在表单显示错误；`NotLink` / `BadLink` 记录编辑被拒绝；取消编辑磁盘与记录不变；`Missing` / `Invalid` 记录保存后按新值创建链接。
 - 编辑重建：Target 不变只改 Source 保存后实际链接指向新 Source（从 Target 可读到新 Source 内容）、状态正常；记录不一致（实际指向与记录 Source 不同）时双击编辑不改字段直接保存，会按记录 Source 重建实际链接并恢复「正常」；字段未改且实际已一致时保存不破坏链接。

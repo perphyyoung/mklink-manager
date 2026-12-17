@@ -160,6 +160,8 @@ test("打开 Source：记录无 Source 时给出提示", async () => {
   try {
     await page.getByRole("button", { name: "增量导入", exact: true }).click();
     await expect(page.getByTestId("link-row")).toHaveCount(1);
+    await expect(page.getByTestId("source-cell")).toContainText("（未记录 Source）");
+    await expect(page.getByTestId("source-cell").getByTestId("path-leaf")).toHaveCount(0);
     await page.getByTestId("link-row").click({ button: "right" });
     await page.getByRole("menuitem", { name: "打开 Source", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("没有记录 Source 路径");

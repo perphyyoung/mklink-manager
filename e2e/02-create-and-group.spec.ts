@@ -19,6 +19,11 @@ test("创建 Junction 并按同 Source 合并为一组", async ({ slot }) => {
   await expect(sourceCell).toHaveCount(1);
   await expect(sourceCell).toHaveAttribute("rowspan", "1");
   await expect(sourceCell).not.toContainText("条链接");
+  await expect(sourceCell.getByTestId("path-leaf")).toHaveText("source-a");
+  const targetCell = firstRow.getByTestId("target-cell");
+  await expect(targetCell.getByTestId("path-leaf")).toHaveText("link-a");
+  await expect(sourceCell.locator("span[title]")).toHaveAttribute("title", source);
+  await expect(targetCell.locator("div[title]")).toHaveAttribute("title", join(linksDir, "link-a"));
 
   await sourceCell.hover();
   await page.getByRole("button", { name: "添加同源链接", exact: true }).click();
@@ -39,6 +44,7 @@ test("创建 Junction 并按同 Source 合并为一组", async ({ slot }) => {
   const rows = page.getByTestId("link-row");
   await expect(rows.nth(0)).toContainText(join(linksDir, "link-a"));
   await expect(rows.nth(1)).toContainText(join(linksDir, "link-b"));
+  await expect(rows.nth(1).getByTestId("path-leaf")).toHaveText("link-b");
 
   await rows.nth(0).click({ button: "right" });
   const menu = page.getByRole("menu", { name: "链接操作", exact: true });

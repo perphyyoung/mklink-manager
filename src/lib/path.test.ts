@@ -6,6 +6,7 @@ import {
   isPathInside,
   leafNameOfPath,
   splitParentAndName,
+  splitPathTail,
   stripTrailingSeparator,
   trimInput,
   validateLinkName,
@@ -129,5 +130,35 @@ describe("splitParentAndName", () => {
     });
     expect(splitParentAndName("")).toEqual({ parent: "", name: "" });
     expect(splitParentAndName("leaf")).toEqual({ parent: "", name: "leaf" });
+  });
+});
+
+describe("splitPathTail", () => {
+  it("保留原始字符拆出前缀、最后一段与尾部分隔符", () => {
+    expect(splitPathTail("D:\\a\\b\\c")).toEqual({
+      prefix: "D:\\a\\b\\",
+      leaf: "c",
+      suffix: "",
+    });
+    expect(splitPathTail("D:\\a\\b\\")).toEqual({
+      prefix: "D:\\a\\",
+      leaf: "b",
+      suffix: "\\",
+    });
+    expect(splitPathTail("D:/a/b")).toEqual({ prefix: "D:/a/", leaf: "b", suffix: "" });
+    expect(splitPathTail("\\\\server\\share\\links\\x")).toEqual({
+      prefix: "\\\\server\\share\\links\\",
+      leaf: "x",
+      suffix: "",
+    });
+    expect(splitPathTail("leaf")).toEqual({ prefix: "", leaf: "leaf", suffix: "" });
+  });
+
+  it("空串、盘符根与纯分隔符无 leaf", () => {
+    expect(splitPathTail("")).toEqual({ prefix: "", leaf: "", suffix: "" });
+    expect(splitPathTail("   ")).toEqual({ prefix: "", leaf: "", suffix: "" });
+    expect(splitPathTail("D:\\")).toEqual({ prefix: "D:\\", leaf: "", suffix: "" });
+    expect(splitPathTail("D:/")).toEqual({ prefix: "D:/", leaf: "", suffix: "" });
+    expect(splitPathTail("\\\\")).toEqual({ prefix: "\\\\", leaf: "", suffix: "" });
   });
 });
