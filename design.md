@@ -2,15 +2,61 @@
 
 界面与交互规范继承 [../pbp/design.md](../pbp/design.md)（弹窗选型、字体与字号、深色界面）。本项目特有的界面规则写在这里；新增交互决策先改本文件。
 
+## 颜色约定
+
+统一深色主题，沿用 slate 表面与边框基线。颜色只表达动作意图或状态；必须配合色点、色条、图标或文案，不能只靠颜色区分。
+
+### 基础色
+
+| 用途 | Tailwind / 值 | 说明 |
+| --- | --- | --- |
+| 页面背景 | `body` 背景 `#0b0d12`（`src/style.css`） | 主窗口底色 |
+| 面板 / 浮层 | `bg-slate-900`、`bg-slate-950`、`bg-slate-950/95` | 表格、弹窗、右键菜单 |
+| 边框 / 分隔 | `border-slate-700/80`、`border-slate-700`、`border-slate-800`、`border-slate-600` | 浮层边框、表格组间线 / 行线、控件边框 |
+| 主文本 | `text-slate-100`、`text-slate-200` | 标题、输入值、主要操作按钮 |
+| 次要文本 | `text-slate-300`、`text-slate-400` | 菜单弱项、表头 / 说明、幽灵按钮 |
+| 辅助文本 | `text-slate-500` | placeholder、类型提示 |
+| 选中 / 焦点 | `bg-sky-950/60`（选中行）、`border-sky-500`、`ring-sky-400`（焦点环） | 表格选中行；输入框 / 页签焦点；按钮 `focus-visible` ring |
+
+### 语义色
+
+| 语义 | 色系 | 典型用法 |
+| --- | --- | --- |
+| 主操作 / 编辑 | `sky`（`sky-400` / `sky-500`） | `添加链接` 实心主按钮（`bg-sky-400 text-slate-950`）；右键 `编辑链接`；LinkDialog 主按钮 `border-sky-500 bg-sky-900/40 text-sky-100`；表格行选中、输入框 focus、页签 active |
+| Target / 打开 Target | `cyan`（`cyan-400`） | 右键 `打开 Target`；`复制 Target` 用弱色文字 + `bg-cyan-400/70` 细圆点 |
+| Source / 成功 / 数据导入导出 | `emerald`（`emerald-400` / `emerald-700`） | 右键 `打开 Source`；`复制 Source` 细圆点；底部 `全量导出` / `增量导入`（emerald 描边）；`ok` Toast；状态「正常」；管理员已提权提示 |
+| 检查 / 提权 / 警告 | `amber`（`amber-400` / `amber-600` / `amber-700`） | 右键 `校验 / 刷新`；底部 `校验 / 刷新`、`以管理员身份重启`（amber 描边）；警告确认框；`warn` Toast；状态「目标失效 / 链接异常 / 记录不一致」；非管理员提示 |
+| 仅删记录 / 移除条目 | `orange`（`orange-400`） | 右键 `移除条目`（只删数据库记录，不触碰磁盘） |
+| 破坏性 / 失败 | `red`（`red-400` / `red-600` / `red-700`） | 右键 `删除链接`；删除确认按钮；`error` Toast；顶部 AlertBar；表单错误区；状态「链接不存在 / 不是链接 / 记录无效」 |
+| 弱操作 / 复制 | `slate`（`slate-300` / `slate-400`） | 右键 `复制 Target` / `复制 Source` 文案；底部 `使用说明` 幽灵按钮 |
+
+### 组件落点
+
+- **右键菜单（`RowMenu.vue`）**：固定三组，组间 `role="separator"`（`h-px bg-slate-800`）：`编辑链接` / `打开 Target` / `打开 Source` ｜ `复制 Target` / `复制 Source` / `校验 / 刷新` ｜ `移除条目` / `删除链接`。每项为 `border-l-2` 左色条 + 6px 圆点 + 语义色文字；悬停 / 键盘聚焦用同色深底（`sky-950/50`、`cyan-950/45`、`emerald-950/45`、`amber-950/40`、`orange-950/45`、`red-950/55`、`slate-800`）。`复制` 两项为弱色文字 + 细圆点，无左色条。`移除条目` 在 `删除链接` 之上，危险操作 `删除链接` 固定最后。面板 `bg-slate-950/95 border-slate-700/80 shadow-2xl`。
+- **底部按钮（`App.vue`）**：`buttonBase` + 五个语义类，左右分组。左组：`添加链接`（`border-sky-400 bg-sky-400 font-medium text-slate-950 hover:bg-sky-300`）、`校验 / 刷新`（`border-sky-700/70 bg-sky-950/30 text-sky-100 hover:border-sky-400 hover:bg-sky-950/50`）、`全量导出` / `增量导入`（`border-emerald-700/70 bg-emerald-950/30 text-emerald-100 hover:border-emerald-400 hover:bg-emerald-950/55`）。右组：`使用说明`（`border-transparent text-slate-400 hover:border-slate-700 hover:bg-slate-800/60 hover:text-slate-100`）、`以管理员身份重启`（`border-amber-600/70 bg-amber-950/30 text-amber-100 hover:border-amber-400 hover:bg-amber-950/55`，仅非管理员）。`buttonBase` 统一带 `focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900` 与禁用态 `disabled:opacity-40 disabled:cursor-not-allowed`。
+- **Toast（`ToastBubble.vue`）**：`tone` 为 `ok` / `warn` / `error` / `info`；对应 box：`emerald` / `amber` / `red` / `sky` 的 `border-*-700/80 bg-*-950/95 text-*-50`。左侧 4px 竖条 `bg-*-400` + 线性 SVG 图标 + 文案；位置 `bottom-20`，1.5 秒自动消失。成功 / 复制 / 刷新 / 导出 / 移除条目用 `ok`；导入结果有 `conflicts > 0 || invalid > 0` 时用 `warn`；失败用 `error`。
+- **弹窗（`LinkDialog.vue`）**：普通按钮 `border-slate-600 text-slate-200 hover:border-sky-500`；主按钮 `border-sky-500 bg-sky-900/40 text-sky-100 hover:bg-sky-800/50`；错误区 `border-red-700 bg-red-950/70 text-red-100`；警告区 `border-amber-700/60 bg-amber-950/30 text-amber-100`。
+- **确认气泡（`ConfirmBubble.vue`）**：取消按钮 `border-slate-600 text-slate-200 hover:border-sky-500`；确认按钮（删除链接 / 删除记录 / 移除条目共用）`border-red-600 bg-red-950/60 text-red-100 hover:bg-red-900/60`。
+- **顶部 Alert（`AlertBar.vue`）**：`border-red-700 bg-red-950/95 text-red-100`；关闭按钮 `border-red-600 hover:border-red-400`。
+- **表格状态（`LinkTable.vue`）**：正常 `emerald-400`；目标失效 / 链接异常 / 记录不一致 `amber-400`；链接不存在 / 不是链接 / 记录无效 `red-400`；状态用圆点 + 文案双重编码。
+
+### 规则
+
+1. 新颜色先归入上述语义色系，不新增同义色系；确需新语义时先更新本文件。
+2. 相反操作不得同色：`删除链接` red、`移除条目` orange、导入导出 emerald、校验 / 提权 amber。
+3. 状态与动作不能只靠颜色：必须同时有文案；Toast 加图标 / 色条；菜单加色点 / 左色条；按钮有 hover / focus / disabled 状态。
+4. 文本与背景对比度 ≥ 4.5:1；可交互元素统一 `focus-visible` ring（`sky-400` + `slate-900` offset）。
+5. 悬停只使用同色 `*-950/40–55` 或 `slate-800` 深底，不做大面积高饱和填充。
+6. 禁止用 emerald 表达删除 / 失败，禁止用 red 表达正常 / 成功，禁止用 sky / cyan 混标同一语义。
+
 ## 本项目约定
 
 - 单窗口（约 1000×680，最小 900×600）；顶部 header + 中间表格（唯一滚动容器，表头 sticky）+ 底部操作栏与状态栏。
 - 表格列顺序沿用来源：`状态 | Source（源路径 / 真实数据） | Target（链接路径 / 新建） | 类型 | 创建时间`；同一 Source 的记录合并 Source 单元格（`rowSpan`，行数本身表达链接数，不显示 `N 条链接` 徽标）；Source 路径右侧保留 24px 图标位，hover 或键盘聚焦时显示 `+` 图标按钮（`title` / `aria-label` 为 `添加同源链接`），点击预填该 Source 打开添加链接对话框；空 Source 组不显示。
 - 表格分隔线与对齐：表头和各数据行每列之间有竖向列线（`slate-800`），组间线与表头底线为 `slate-700`，组内行线为 `slate-800`；最后一行下方也显示行线；状态列与类型列左右居中；类型列只显示中文（`目录联接` / `目录符号链接` / `文件符号链接` / `未知链接`，最长 6 字），列宽按 6 字设计（`w-32`）。
-- 状态色：正常绿色；目标失效 / 链接异常 / 记录不一致橙色；链接不存在 / 不是链接 / 记录无效红色；悬停状态显示检测详情（tooltip）。
-- 操作色与语义：主操作（添加链接）为实心 `sky`；检查 / 提权为 `sky` / `amber` 描边；导入导出为 `emerald` 描边；弱操作（使用说明）为幽灵按钮；右键菜单按动作意图着色：编辑 `sky`、打开 Target `cyan`、打开 Source `emerald`、复制为弱色小圆点、校验 / 刷新 `amber`、移除条目 `orange`、删除链接 `red`；Toast 按 `ok`（emerald）/ `warn`（amber）/ `error`（red）/ `info`（sky）着色，色条 + 图标 + 文字三重编码，不只靠颜色。文字与背景对比度 ≥ 4.5:1，所有可交互元素有 `focus-visible` ring。
+- 状态色与操作色：统一遵循 [颜色约定](#颜色约定)（含状态色、底部按钮、右键菜单、Toast、弹窗、Alert 与焦点样式），不另起色系；悬停状态显示检测详情（tooltip）。
 - 链接表单（添加 / 编辑）用 Modal（点击遮罩不关闭、Esc 不关闭，只能显式点击 `关闭` / `取消` 按钮，保存成功后自动关闭）；创建 / 编辑前警告确认用 Modal（`取消` / `继续创建` 或 `继续保存`）；删除确认用 ConfirmBubble（锚定触发点；链接不存在时文案改为只删除记录）；移除条目用 ConfirmBubble（所有状态可用，标题与按钮为 `移除条目`，文案说明只删除本应用记录、不删除实际链接 / Target 路径 / Source 内容）；使用说明用居中弹窗（宽度与链接表单一致，5 个横向页签：快速上手 / 创建链接 / 链接类型 / 注意事项 / 状态说明；默认快速上手，支持点击与左右方向键切换）；轻反馈用 Toast（1.5 秒自动消失）；数据库损坏 / 操作失败等用顶部常驻 Alert（可关闭）。
 - 链接表单与使用说明弹窗宽度为可用宽度（遮罩内容区，窗口宽度 − 32px）的 90%，随主窗口宽度变化；使用说明页签栏位于弹窗头部下方横向排布，内容区按当前页签显示单面板并独立滚动；创建 / 编辑前警告确认弹窗保持原宽度上限。
 - 按钮文案写动作本身（`继续创建` / `取消`、`删除链接` / `移除条目` / `取消`），不用「是 / 否」。
-- 底部操作栏分左右两组：左侧 `添加链接`（主按钮，实心 sky） / `校验 / 刷新`（sky 描边） / `全量导出`、`增量导入`（emerald 描边数据组）；右侧 `使用说明`（幽灵弱按钮） / `以管理员身份重启`（amber 描边，仅非管理员显示）。右键菜单分三组以分隔线隔开，危险操作 `删除链接` 固定最后，`移除条目` 在其上。Toast 位于底部按钮上方（`bottom-20`），1.5 秒自动消失。
+- 底部操作栏分左右两组：左侧 `添加链接` / `校验 / 刷新` / `全量导出`、`增量导入`；右侧 `使用说明` / `以管理员身份重启`（仅非管理员显示）；配色见 [颜色约定](#颜色约定)。右键菜单分三组以分隔线隔开，危险操作 `删除链接` 固定最后，`移除条目` 在其上。Toast 位于底部按钮上方（`bottom-20`），1.5 秒自动消失。
 - 长路径在单元格内省略显示（单行截断），完整路径放 `title`。
