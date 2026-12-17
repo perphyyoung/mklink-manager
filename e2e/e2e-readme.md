@@ -9,6 +9,7 @@
 | `03-validate-and-delete.spec.ts` | 状态校验（目标失效 / 恢复正常 / 链接不存在）、普通目录拒绝删除、删除链接保留 Source      |
 | `04-export-import.spec.ts`       | 全量导出与增量导入合并（`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE` 测试缝）、旧格式拒绝       |
 | `05-edit-link.spec.ts`           | 双击 / 右键编辑链接：预填、改名与改 Source、目标占用校验                                 |
+| `06-edit-rebuild.spec.ts`        | 编辑保存重建：记录不一致时直接保存重建、Target 不变只改 Source 重建                      |
 
 ## 01-app-shell.spec.ts
 
@@ -60,6 +61,13 @@
 - 创建真实 Junction（`edit-a`）后双击行：弹窗标题「编辑链接」、提交按钮 `保存`；Source / Target 父文件夹 / 链接名称 / 类型（`junction`）/ 完整 Target 预览均正确预填；点击遮罩与按 `Escape` 均不关闭
 - 同时修改 Source 为另一个目录、链接名称改为 `edit-b` 并保存：弹窗关闭、旧 Target 不存在、新 Target 存在、行状态 `正常`、Source 分组显示新 Source
 - 再次通过右键首项 `编辑链接` 打开，把链接名称改为已存在的普通目录 `occupied`：弹窗保持打开并显示 `Target 已存在`，取消后原记录与链接不变
+
+## 06-edit-rebuild.spec.ts
+
+验证编辑保存按实际链接状态重建（PowerShell `update` 实际一致性判断）：
+
+- 创建 Junction 后手动把 Target 改指另一 Source → 刷新显示 `记录不一致` → 双击打开编辑弹窗不改字段直接 `保存` → 按记录 Source 重建链接、行恢复 `正常`，从 Target 路径读取到记录 Source 的标记文件内容
+- Target 不变只把 Source 改为另一目录并保存 → Target 路径不变、行状态 `正常`，从 Target 路径读取到新 Source 的标记文件内容，原 Source 内容保留
 
 ## 约定
 

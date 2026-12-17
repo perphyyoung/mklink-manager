@@ -587,11 +587,25 @@ try {
                 $oldItem = Get-SafeRemovableLink -Path $oldTarget
             }
             $sameTarget = ($null -ne $oldTarget) -and [string]::Equals($oldTarget, $newTarget, [StringComparison]::OrdinalIgnoreCase)
+            $alreadyConsistent = $false
+            if ($sameTarget -and $null -ne $oldItem) {
+                $actualTarget = Get-LinkTargetPath $oldItem
+                $actualKind = [string]$oldItem.LinkType
+                if (-not [string]::IsNullOrWhiteSpace($actualTarget)) {
+                    $actualNorm = $actualTarget.TrimEnd('\')
+                    $expectedNorm = $newSource.TrimEnd('\')
+                    if ([string]::Equals($actualNorm, $expectedNorm, [StringComparison]::OrdinalIgnoreCase) -and $actualKind -eq $newKind) {
+                        $alreadyConsistent = $true
+                    }
+                }
+            }
             $tempPath = $null
             $oldRemoved = $false
             $createdAtNew = $false
             try {
-                if ($null -eq $oldItem) {
+                if ($alreadyConsistent) {
+                    # 实际链接已与期望一致，不需要改动磁盘
+                } elseif ($null -eq $oldItem) {
                     New-LinkAt -TargetPath $newTarget -SourcePath $newSource -Kind $newKind
                     $createdAtNew = $true
                 } elseif ($sameTarget) {

@@ -15,12 +15,7 @@ import {
   type InspectItemResult,
 } from "./link-ops";
 import { dataDirArg, dataDirFromArgs, quoteArg } from "../src/lib/launch-args";
-import {
-  buildExportPayload,
-  parseTransferFile,
-  serializeTransferFile,
-  sourcesEquivalent,
-} from "../src/lib/transfer";
+import { buildExportPayload, parseTransferFile, serializeTransferFile } from "../src/lib/transfer";
 import { linkStateText } from "../src/lib/state";
 import type {
   AppInfo,
@@ -261,23 +256,6 @@ handleIpc("links:update", async (value: unknown): Promise<LinkView> => {
   if (conflict && conflict.id !== existing.id) {
     throw new Error(`该 Target 已有记录：${newTarget}`);
   }
-  const sameTarget = newTarget.toLowerCase() === existing.targetPath.toLowerCase();
-  if (
-    sameTarget &&
-    sourcesEquivalent(existing.sourcePath, newSource) &&
-    existing.linkKind === newKind &&
-    existing.type === newType
-  ) {
-    const payload = await inspectLinks([
-      { id: existing.id, sourcePath: existing.sourcePath, targetPath: existing.targetPath },
-    ]);
-    isAdmin = payload.isAdmin;
-    return buildView(
-      existing,
-      payload.results.find((item) => item.id === existing.id),
-    );
-  }
-
   const updated = await updateLinkInOs({
     sourcePath: input.sourcePath,
     targetPath: input.targetPath,

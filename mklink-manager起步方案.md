@@ -180,7 +180,7 @@ CREATE INDEX idx_links_target ON links(target_path);
   - 选 PowerShell 的理由：复用来源已验证的语义——`Get-Item` 的 `LinkType`（精确区分 `SymbolicLink` / `Junction` / 其他重解析点如云占位符）、`Target` 读取（含 UNC / 扩展前缀归一）、嵌套链接链检查、安全删除判定；Node 的 `lstat` 无法区分其他重解析点，做不到同等删除保护；不引入 `koffi` 等原生依赖。program-groups 已有「主进程通过 powershell.exe 子进程批量取图标」的先例。
   - 批量化：`refresh` 一次 PowerShell 调用批量校验全部记录并返回数组（单条约几百 KB 的数据量无压力）；不会为每条记录起一次进程。
 - **创建**：`New-Item -ItemType Junction|SymbolicLink -Path <target> -Target <source> -ErrorAction Stop`（与来源 `New-Link` 一致）；创建后确认 Target 是重解析点；再写库。写库失败时提示「链接已创建但记录保存失败」（不删除已创建的链接）。
-- **编辑**：`links:checkUpdate` / `links:update`。校验复用创建规则，但旧 Target 自身允许存在；旧 Target 存在时必须是可读目标的 `SymbolicLink` / `Junction`（`NotLink` / `BadLink` 拒绝），无旧 Target（`Missing` / `Invalid`）按新值创建。PowerShell `update` 先校验再调整磁盘链接：旧 Target 缺失则直接在新 Target 创建；目标不变（改 Source 或类型）时先在父目录创建临时链接、校验、安全删除旧链接、再把临时链接改名到目标（`Directory.Move` / `File.Move` 只改链接条目）；目标变化时先在新 Target 创建链接，再安全删除旧 Target，失败时清理新链接并尝试恢复旧链接。磁盘成功后更新数据库并保留原 `createTime`；写库失败尝试将磁盘回滚到旧记录。Source（规范化）、Target（忽略大小写）、类型与链接类型都未变化时跳过磁盘操作直接返回当前视图。新 Target 已被文件占用或被其他记录登记时拒绝；符号链接相关修改沿用管理员/开发者模式警告与失败提示。安全删除判定抽取为共用函数（`Get-SafeRemovableLink` / `Remove-ReparsePoint`）。
+- **编辑**：`links:checkUpdate` / `links:update`。校验复用创建规则，但旧 Target 自身允许存在；旧 Target 存在时必须是可读目标的 `SymbolicLink` / `Junction`（`NotLink` / `BadLink` 拒绝），无旧 Target（`Missing` / `Invalid`）按新值创建。PowerShell `update` 先校验再调整磁盘链接：旧 Target 缺失则直接在新 Target 创建；目标不变（改 Source 或类型）时先在父目录创建临时链接、校验、安全删除旧链接、再把临时链接改名到目标（`Directory.Move` / `File.Move` 只改链接条目）；目标变化时先在新 Target 创建链接，再安全删除旧 Target，失败时清理新链接并尝试恢复旧链接。磁盘成功后更新数据库并保留原 `createTime`；写库失败尝试将磁盘回滚到旧记录。保存时始终以实际链接状态为准（主进程不再仅凭数据库字段相等跳过）：只有 Target 相同、旧 Target 存在且为可安全处理的链接、实际指向与期望 Source 一致（忽略大小写与尾斜杠）且实际 LinkType 与期望类型一致时才跳过磁盘操作；记录字段未变但实际指向已变化（记录不一致）、Target 缺失，或 Target 不变而 Source 改变时均按新值重建 / 创建链接。新 Target 已被文件占用或被其他记录登记时拒绝；符号链接相关修改沿用管理员/开发者模式警告与失败提示。安全删除判定抽取为共用函数（`Get-SafeRemovableLink` / `Remove-ReparsePoint`）。
 - **删除**：主进程只接受记录 `id`（不接受 renderer 传任意路径），从库读出 `targetPath` 后校验：必须是完整绝对路径（不以相对路径解析、不展开环境变量，防数据库被篡改导致误删）→ 存在 → 是重解析点 → `LinkType` ∈ {`SymbolicLink`, `Junction`} 且能读到目标 → 目录用非递归目录删除（`Directory.Delete(path, false)`）、文件用 `File.Delete(path)` → 确认路径已消失。
   - 普通文件 / 普通文件夹 / 云占位符等其他重解析点：拒绝并提示（不删、不删记录）。
   - 链接已不存在（Target 缺失）：确认后只删数据库记录。
@@ -431,7 +431,8 @@ CREATE INDEX idx_links_target ON links(target_path);
 - 校验 / 刷新：手工删除 Source → 对应行「目标失效」；恢复 Source → 回到「正常」；手工删除 Target → 「链接不存在」；用普通目录替换 Target → 「不是链接」且删除被拒；手工把链接改指另一目录 → 「记录不一致」，tooltip 显示实际指向与记录值；嵌套链接链内层失效 → 「目标失效」。
 - 删除：确认后只删除链接本身，Source 内容不变；链接不存在时确认后只删记录；Target 为普通文件 / 文件夹 / 其他重解析点时拒绝并提示；删除失败不删记录。
 - 右键菜单七项（`编辑链接` / `打开 Target` / `打开 Source` / 复制 Target / 复制 Source / 校验·刷新 / 删除链接）、双击行打开编辑链接、右键菜单复制路径与删除均可用；底部无「打开链接」「删除链接」按钮；行 Enter 不打开 Target、Delete 不触发删除；「打开 Source」对空 Source 记录提示无法打开。
-- 编辑链接：右键首项打开「编辑链接」弹窗，Source / Target 父文件夹与名称 / 类型 / 完整 Target 预览正确预填；修改链接名称或 Source 保存后实际链接移动到新 Target 或重新指向新 Source，列表行与 Source 分组更新、状态正常、原 `createTime` 保留；目标被其他文件占用或与其他记录冲突时拒绝并留在表单显示错误；`NotLink` / `BadLink` 记录编辑被拒绝；取消编辑磁盘与记录不变；`Missing` / `Invalid` 记录保存后按新值创建链接。
+- 编辑链接：双击行或右键首项打开「编辑链接」弹窗，Source / Target 父文件夹与名称 / 类型 / 完整 Target 预览正确预填；修改链接名称或 Source 保存后实际链接移动到新 Target 或重新指向新 Source，列表行与 Source 分组更新、状态正常、原 `createTime` 保留；目标被其他文件占用或与其他记录冲突时拒绝并留在表单显示错误；`NotLink` / `BadLink` 记录编辑被拒绝；取消编辑磁盘与记录不变；`Missing` / `Invalid` 记录保存后按新值创建链接。
+- 编辑重建：Target 不变只改 Source 保存后实际链接指向新 Source（从 Target 可读到新 Source 内容）、状态正常；记录不一致（实际指向与记录 Source 不同）时双击编辑不改字段直接保存，会按记录 Source 重建实际链接并恢复「正常」；字段未改且实际已一致时保存不破坏链接。
 - 使用说明弹窗可打开 / 关闭：居中、宽度为可用宽度 90%、5 个横向页签（快速上手 / 创建链接 / 链接类型 / 注意事项 / 状态说明），默认快速上手，支持点击与左右方向键切换，包含相同 Source 合并显示说明；内容超出高度时内部滚动。
 - 全量导出：点击后选保存路径生成 JSON，`format` 为 `mklink-manager-links`、`version` 为 1，`links` 包含全部登记字段且不含 `id` / 状态字段；空库导出 `links: []`。
 - 增量导入：首轮导入新格式文件后记录合并展示（同 Source 合并行）；再次导入含一致、同源改元数据、同 Target 异源冲突、新增、无效条目时计数正确：新增入库、元数据更新、一致跳过、异源冲突保留本地并在顶部 Alert 提示、无效跳过；导入不删除本地已有记录、不触碰磁盘链接；坏 JSON / 旧 `symlinks.json` / 版本过高给出错误且不影响现有数据。
@@ -466,6 +467,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 | D19 | 下线行 Delete 键盘删除 | 移除全局 keydown 监听与选中行删除逻辑，删除唯一的显式入口是右键菜单「删除链接」；确认气泡只锚定右键点击位置 | 2026-12-16 |
 | D20 | 右键首项新增编辑链接，复用链接对话框并同步磁盘 | 右键首项 `编辑链接` 复用 `LinkDialog`（编辑预填 Source / Target 拆分 / 类型；标题「编辑链接」、按钮「保存」）；`links:checkUpdate` / `links:update` 校验允许旧 Target 自身存在，`NotLink` / `BadLink` 拒绝编辑；PowerShell `update` 按目标是否变化先建新或临时链接再安全删旧，失败清理与回滚；DB `updateLink` 保留 `createTime` 并检查 Target 唯一；磁盘成功写库失败尝试回滚磁盘 | 2026-12-16 |
 | D21 | 行双击改为编辑链接 | `LinkTable` 行双击发出 `edit`（原 `open`），`App` 绑定到 `openEditDialog`，与右键首项「编辑链接」共用弹窗；打开 Target / Source 仅保留右键菜单入口；单击选中与右键菜单不变 | 2026-12-16 |
+| D22 | 编辑保存以实际链接状态为准，不一致或 Source 变更即重建 | 移除主进程仅按数据库字段相等跳过的逻辑；PowerShell `update` 对比实际 Target、实际指向与 LinkType，只有全部与期望一致才跳过磁盘操作；Source 变更（含 Target 不变）、记录不一致或 Target 缺失均重建 / 创建；字段未改且实际已一致时避免无意义删建 | 2026-12-16 |
 
 无待确认项。
 
@@ -533,7 +535,7 @@ MVP 已实现（2026-12-15）。
 验证结果：
 
 - `pnpm check`：format / oxlint / eslint / vue-tsc / vitest / electron-vite build 全绿
-- `pnpm e2e`：全部通过（01 窗口骨架与空态、添加链接快捷填入 Source 最后一段、使用说明弹窗、添加链接对话框宽度随主窗口变化；02 创建 Junction 与同源一对多合并；03 状态校验与安全删除；04 全量导出与增量导入合并、旧格式拒绝；05 双击 / 右键编辑链接预填、改名改 Source 与目标占用校验）
+- `pnpm e2e`：全部通过（01 窗口骨架与空态、添加链接快捷填入 Source 最后一段、使用说明弹窗、添加链接对话框宽度随主窗口变化；02 创建 Junction 与同源一对多合并；03 状态校验与安全删除；04 全量导出与增量导入合并、旧格式拒绝；05 双击 / 右键编辑链接预填、改名改 Source 与目标占用校验；06 记录不一致直接编辑保存重建、只改 Source 重建）
 - 未执行：`pnpm release` 打包（由用户手动执行）；管理员模式下的符号链接创建与「以管理员身份重启」为手动验收项（当前环境非管理员且未开开发者模式）；`pnpm dev` 未单独冒烟（e2e 以构建产物启动真实 Electron）
 
 落地备注：
@@ -541,6 +543,6 @@ MVP 已实现（2026-12-15）。
 - PowerShell 交互脚本用 `?raw` 内嵌，运行时写入临时 `.ps1` 用 `-File` 执行（`-EncodedCommand` 会触发 `spawn ENAMETOOLONG`）；请求/响应均为 base64 JSON，走 stdin/stdout。
 - Windows PowerShell 5.1 下 `Split-Path -LiteralPath` 不能与 `-Parent` / `-Leaf` 同用，已改用 `[IO.Path]::GetDirectoryName` / `GetFileName`。
 - e2e 通过界面创建真实 Junction（自动类型 → `Junction`），并覆盖目标失效 / 恢复正常 / 链接不存在 / 不是链接拒绝删除 / 删除链接保留 Source / 全量导出与增量导入合并 / 旧格式拒绝 / 编辑链接；`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE` 测试缝绕过系统文件对话框。
-- 编辑链接：`LinkDialog` 复用添加 / 编辑两种模式；PowerShell `checkUpdate` / `update` 使用 `Get-SafeRemovableLink` / `Remove-ReparsePoint` 共用安全判定，原地改 Source/类型时用临时链接 `Directory.Move`（已实测 Junction 只改目录项、不搬内容）；`NotLink` / `BadLink` 拒绝编辑，`Missing` / `Invalid` 按新值创建；目标被占用或与其他记录冲突时拒绝；写库失败尝试磁盘回滚。
+- 编辑链接：`LinkDialog` 复用添加 / 编辑两种模式；PowerShell `checkUpdate` / `update` 使用 `Get-SafeRemovableLink` / `Remove-ReparsePoint` 共用安全判定，原地改 Source/类型时用临时链接 `Directory.Move`（已实测 Junction 只改目录项、不搬内容）；`NotLink` / `BadLink` 拒绝编辑，`Missing` / `Invalid` 按新值创建；目标被占用或与其他记录冲突时拒绝；写库失败尝试磁盘回滚；保存时以实际链接状态为准，Source 变更（含 Target 不变）、记录不一致或 Target 缺失都会重建 / 创建，实际已一致才跳过磁盘操作。
 - 依赖按模板 manifest 保留 `^` 范围，实际锁定版本以 `pnpm-lock.yaml` 为准。
 - 提权重启保持数据目录：UAC 提升后 `ELECTRON_RENDERER_URL` 丢失曾把 dev 实例误判为 release；改用 `process.defaultApp` 判 dev、通过 `--mkl-data-dir` 转发数据目录，日志路径改基于 `app.getAppPath()`，数据库打开失败显示错误框；不转发 dev server 地址（旧实例退出后 dev server 关闭，转发会白屏）；release 提权重启已手动验证正常，dev 下提权后加载已构建的 `out/renderer`（需先构建过）。
