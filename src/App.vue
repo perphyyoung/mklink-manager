@@ -33,6 +33,7 @@ interface ConfirmState {
   link: LinkView;
   x: number;
   y: number;
+  mode: "delete" | "remove-record";
 }
 
 const buttonClass =
@@ -197,30 +198,43 @@ function onMenuAction(action: string): void {
       void refresh();
       break;
     case "delete":
-      askDelete(link, anchor);
+      askDelete(link, anchor, "delete");
+      break;
+    case "remove-record":
+      askDelete(link, anchor, "remove-record");
       break;
     default:
       break;
   }
 }
 
-function askDelete(link: LinkView, anchor: { x: number; y: number }): void {
+function askDelete(
+  link: LinkView,
+  anchor: { x: number; y: number },
+  mode: "delete" | "remove-record",
+): void {
   menuState.value = null;
-  confirmState.value = { link, x: anchor.x, y: anchor.y };
+  confirmState.value = { link, x: anchor.x, y: anchor.y, mode };
 }
 
 async function confirmDelete(): Promise<void> {
   const pending = confirmState.value;
   if (!pending) return;
   confirmState.value = null;
+  const isRemoveRecord = pending.mode === "remove-record";
   busy.value = true;
   try {
-    const result = await window.api.deleteLink(pending.link.id);
+    if (isRemoveRecord) {
+      await window.api.removeRecord(pending.link.id);
+    } else {
+      const result = await window.api.deleteLink(pending.link.id);
+      pushToast(result.removed === "record" ? "已删除记录" : "已删除链接");
+    }
     views.value = views.value.filter((link) => link.id !== pending.link.id);
     if (selectedId.value === pending.link.id) selectedId.value = null;
-    pushToast(result.removed === "record" ? "已删除记录" : "已删除链接");
+    if (isRemoveRecord) pushToast("已移除条目");
   } catch (error) {
-    pushAlert(`删除失败：${toMessage(error)}`);
+    pushAlert(`${isRemoveRecord ? "移除失败" : "删除失败"}：${toMessage(error)}`);
   } finally {
     busy.value = false;
   }
@@ -357,6 +371,7 @@ onMounted(async () => {
       :link="confirmState.link"
       :x="confirmState.x"
       :y="confirmState.y"
+      :mode="confirmState.mode"
       @cancel="confirmState = null"
       @confirm="confirmDelete"
     />

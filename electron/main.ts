@@ -310,6 +310,15 @@ handleIpc("links:delete", async (value: unknown): Promise<DeleteResult> => {
   return { removed: action === "missing" ? "record" : "link" };
 });
 
+handleIpc("links:remove-record", async (value: unknown): Promise<void> => {
+  const id = assertIdInput(value);
+  const db = requireStore();
+  const record = db.getLink(id);
+  if (!record) throw new Error("记录不存在。");
+  db.deleteLink(id);
+  log.info(`[links] remove-record id=${id} target=${record.targetPath}`);
+});
+
 handleIpc("links:open", async (value: unknown): Promise<void> => {
   const id = assertIdInput(value);
   const record = requireStore().getLink(id);

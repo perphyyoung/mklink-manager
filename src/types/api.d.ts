@@ -18,6 +18,7 @@ export interface Api {
   checkUpdate(input: UpdateInput): Promise<CreateCheckResult>;
   updateLink(input: UpdateInput): Promise<LinkView>;
   deleteLink(id: number): Promise<DeleteResult>;
+  removeRecord(id: number): Promise<void>;
   openLink(id: number): Promise<void>;
   openSourceLink(id: number): Promise<void>;
   copyText(text: string): Promise<void>;

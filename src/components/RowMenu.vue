@@ -5,7 +5,7 @@ const props = defineProps<{ x: number; y: number }>();
 const emit = defineEmits<{ action: [action: string]; close: [] }>();
 
 const MENU_WIDTH = 256;
-const MENU_HEIGHT = 264;
+const MENU_HEIGHT = 296;
 
 const ITEMS: { action: string; label: string }[] = [
   { action: "edit", label: "编辑链接" },
@@ -15,6 +15,7 @@ const ITEMS: { action: string; label: string }[] = [
   { action: "copy-source", label: "复制 Source（源路径）" },
   { action: "refresh", label: "校验 / 刷新" },
   { action: "delete", label: "删除链接" },
+  { action: "remove-record", label: "移除条目" },
 ];
 
 const position = computed(() => ({

@@ -56,6 +56,7 @@ D:\skills-hub\modern-web-guidance\skills\modern-web-guidance
 - 添加链接：Source（输入或浏览文件夹 / 文件）、Target 父文件夹 + 链接名称（或完整 Target）、类型选择（自动 / 目录符号链接 / 目录联接 / 文件符号链接）；创建前校验与警告确认
 - 编辑链接：右键菜单首项打开与添加链接相同的弹窗，预填 Source / Target 父文件夹 + 名称 / 类型；保存时同步移动或重建实际链接并更新记录；`NotLink` / `BadLink` 拒绝编辑，`Missing` / `Invalid` 按新值创建
 - 删除链接：只删链接本身（安全判定同来源）；链接不存在时确认后只删记录；普通路径与其他重解析点拒绝删除
+- 移除条目：所有状态均可使用，只删除本应用数据库记录、不再追踪；不调用磁盘删除，不触碰实际链接 / 普通路径 / Source 内容
 - 打开 Target（右键菜单）、打开 Source（右键菜单）、双击行编辑链接、右键菜单复制 Target / Source 路径、校验·刷新、右键菜单「删除链接」；底部不提供「打开链接」「删除链接」按钮；行 Enter / Delete 不触发打开或删除
 - 校验 / 刷新（实时重新读取每条链接的状态，不落库）
 - 管理员状态提示（顶部）、以管理员身份重启
@@ -185,6 +186,7 @@ CREATE INDEX idx_links_target ON links(target_path);
   - 普通文件 / 普通文件夹 / 云占位符等其他重解析点：拒绝并提示（不删、不删记录）。
   - 链接已不存在（Target 缺失）：确认后只删数据库记录。
   - 删除链接成功后删数据库记录；删除失败不删记录。
+- **移除条目**：`links:remove-record` 只接受记录 `id`，查库存在后仅调用 `db.deleteLink(id)` 删除数据库记录并写日志 `[links] remove-record`；不调用 PowerShell / `shell` / 文件删除。对所有状态可用（包括正常链接、`NotLink`、`Missing` 等）：实际链接或普通路径留在磁盘上，仅停止追踪；与 `links:delete` 分离，`links:delete` 对 `NotLink` 仍报安全错误，保证删除链接路径不会误删普通路径。
 - **打开 Target / 打开 Source**：`links:open` 查库后用 `shell.openPath(targetPath)` 打开 Target 链接；`links:open-source` 用 `shell.openPath(sourcePath)` 直接打开 Source，记录未记录 Source（空字符串）时抛可读错误。两者都只接受 `id`；不再提供「在资源管理器中显示链接」。
 - **管理员检测**：`link-ops.inspect` 同一批返回 `isAdmin`（`WindowsPrincipal.IsInRole(Administrator)`，同来源 `Test-Admin`）。
 - **以管理员身份重启**：`app:elevate` 用 PowerShell `Start-Process -Verb RunAs` 重新启动当前应用（release：`process.execPath`；dev：`process.execPath` + 项目路径 `app.getAppPath()`），成功后 `app.quit()`；用户取消 UAC 时保持当前实例并提示。e2e 下不执行该操作。UAC 提升后的新进程不继承自定义环境变量，因此启动时显式转发 `--mkl-data-dir=<当前数据目录>`；新进程用 `process.defaultApp === true` 兜底判 dev，并解析该参数恢复数据目录。不转发 dev server 地址：`electron-vite dev` 在旧 Electron 退出时会直接退出并关闭 dev server，dev 下提权后的新进程按无 devUrl 分支加载已构建的 `out/renderer/index.html`（无 HMR）；release 加载内置产物，提权重启已验证正常。
@@ -220,7 +222,7 @@ CREATE INDEX idx_links_target ON links(target_path);
    - 列宽：状态约 96px、Source / Target 弹性（最小宽度约 180px）、类型约 150px、创建时间约 150px。
 3. **底部操作栏**（按钮沿用来源并补导出 / 导入，已下线「打开链接」「删除链接」）：`添加链接` / `校验 / 刷新` / `使用说明` / `全量导出` / `增量导入` / `以管理员身份重启`（已管理员时隐藏或禁用，顶部显示绿色状态）。删除仅通过右键菜单。
 4. **底部状态栏**：`共 2 个 Source · 3 条链接　|　正常 2　|　异常 1　|　配置：<data>\mkl.db`。空库时除「添加链接 / 校验·刷新 / 使用说明 / 全量导出 / 增量导入」外禁用。
-5. **右键菜单**（行上，七项）：`编辑链接` / `打开 Target` / `打开 Source` / `复制 Target（链接路径）` / `复制 Source（源路径）` / `校验 / 刷新` / `删除链接`；`编辑链接` 在首项，打开 Target / Source 相邻，不再提供「在资源管理器中显示链接」；`复制` 通过主进程 `clipboard:write` 写剪贴板。
+5. **右键菜单**（行上，八项，所有状态相同）：`编辑链接` / `打开 Target` / `打开 Source` / `复制 Target（链接路径）` / `复制 Source（源路径）` / `校验 / 刷新` / `删除链接` / `移除条目`；`编辑链接` 在首项，打开 Target / Source 相邻，不再提供「在资源管理器中显示链接」；`复制` 通过主进程 `clipboard:write` 写剪贴板。
 6. **反馈**：成功 / 失败轻提示用 Toast（1.5 秒自动消失）；数据库损坏、配置保存失败等用顶部常驻 Alert（可逐条关闭）。
 
 ### 5.2 链接对话框（Modal，添加 / 编辑复用）
@@ -246,6 +248,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 | 添加 / 编辑链接表单 | Modal | 复用 `LinkDialog`；集中输入字段后提交；编辑预填当前值 |
 | 创建 / 编辑前警告确认（权限 / 同步盘 / 网络 Source） | Modal | 一次列出全部警告；按钮 `取消` / `继续创建` 或 `继续保存` |
 | 删除链接确认 | ConfirmBubble | 锚定右键触发位置；文案「只删除链接本身，不会删除 Source 内容」；链接不存在时改为「链接已不存在，是否只删除这条记录？」 |
+| 移除条目确认 | ConfirmBubble | 所有状态可用；标题与按钮为 `移除条目`，`aria-label` 为 `移除条目`；文案说明只删除本应用记录，不删除实际链接 / Target 路径上的任何内容 / Source 内容 |
 | 使用说明 | 居中弹窗（Modal） | 与添加链接同宽（可用宽度 90%）；5 个横向页签：快速上手 / 创建链接 / 链接类型 / 注意事项 / 状态说明；默认快速上手，支持点击与左右方向键切换；内容区独立滚动 |
 | 成功 / 失败轻提示 | Toast | 1.5 秒自动消失；失败 Toast 文案可读 |
 | 数据库损坏 / 记录保存失败 / 刷新失败 | 顶部 Alert | 常驻可关闭，不自动消失 |
@@ -287,6 +290,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 | `links:checkUpdate` | `{ id: number; sourcePath: string; targetPath: string; kind: LinkKindChoice }` | `CreateCheckResult`（允许旧 Target 自身存在；旧 Target 为 `NotLink` / `BadLink` 时报错） |
 | `links:update` | `{ id: number; sourcePath: string; targetPath: string; kind: LinkKindChoice }` | `LinkView`（重校验 → 按规则移动或重建实际链接 → 写库并返回新视图） |
 | `links:delete` | `{ id: number }` | `{ removed: "link" \| "record" }`（链接不存在时只删记录为 `record`；拒绝或失败时抛错且不删记录） |
+| `links:remove-record` | `{ id: number }` | `void`（只删除数据库记录，不触碰磁盘；记录不存在时抛错） |
 | `links:open` | `{ id: number }` | `void`（打开 Target） |
 | `links:open-source` | `{ id: number }` | `void`（打开 Source；记录无 Source 路径时抛错） |
 | `clipboard:write` | `text: string` | `void` |
@@ -322,6 +326,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 
 删除：选中 Target 行 → 确认 → links:delete → 删链接（安全判定）→ 删记录 → 刷新
      链接不存在时确认 → 只删记录
+移除条目：右键「移除条目」→ 确认 → links:remove-record → 只删数据库记录（不触碰磁盘）→ 刷新
 
 导出：links:export → 选保存路径 → 读取全部记录组装版本化 JSON → 写文件
 导入：links:import → 选 JSON → 解析 / 校验格式 → 按 Target 合并（新增 / 更新 / 跳过 / 冲突 / 无效）→ 刷新
@@ -429,8 +434,9 @@ CREATE INDEX idx_links_target ON links(target_path);
 - 非法创建被拒并在表单内显示原因：Source 不存在、父目录不存在、Target 已存在、名称为 `bad:name` / `CON` / 末尾句点、Target 与 Source 相同、Target 位于 Source 内部、Target 在非 NTFS 盘或网络共享、Junction 指向文件或网络 Source。
 - 同步盘或网络路径警告出现：取消则不创建且无记录；继续创建成功。
 - 校验 / 刷新：手工删除 Source → 对应行「目标失效」；恢复 Source → 回到「正常」；手工删除 Target → 「链接不存在」；用普通目录替换 Target → 「不是链接」且删除被拒；手工把链接改指另一目录 → 「记录不一致」，tooltip 显示实际指向与记录值；嵌套链接链内层失效 → 「目标失效」。
-- 删除：确认后只删除链接本身，Source 内容不变；链接不存在时确认后只删记录；Target 为普通文件 / 文件夹 / 其他重解析点时拒绝并提示；删除失败不删记录。
-- 右键菜单七项（`编辑链接` / `打开 Target` / `打开 Source` / 复制 Target / 复制 Source / 校验·刷新 / 删除链接）、双击行打开编辑链接、右键菜单复制路径与删除均可用；底部无「打开链接」「删除链接」按钮；行 Enter 不打开 Target、Delete 不触发删除；「打开 Source」对空 Source 记录提示无法打开。
+- 删除：确认后只删除链接本身，Source 内容不变；链接不存在时确认后只删记录；Target 为普通文件 / 文件夹 / 其他重解析点时 `删除链接` 拒绝并提示；删除失败不删记录。
+- 移除条目：所有状态右键菜单都有 `移除条目`；确认气泡标题与按钮为 `移除条目`，说明不删除实际链接 / Target 路径 / Source 内容；确认后仅数据库记录移除、行消失；真实链接或普通目录及其中的文件仍留在磁盘，Source 内容不变。
+- 右键菜单八项（`编辑链接` / `打开 Target` / `打开 Source` / 复制 Target / 复制 Source / 校验·刷新 / 删除链接 / 移除条目）、双击行打开编辑链接、右键菜单复制路径、删除与移除均可用；底部无「打开链接」「删除链接」按钮；行 Enter 不打开 Target、Delete 不触发删除；「打开 Source」对空 Source 记录提示无法打开。
 - 编辑链接：双击行或右键首项打开「编辑链接」弹窗，Source / Target 父文件夹与名称 / 类型 / 完整 Target 预览正确预填；修改链接名称或 Source 保存后实际链接移动到新 Target 或重新指向新 Source，列表行与 Source 分组更新、状态正常、原 `createTime` 保留；目标被其他文件占用或与其他记录冲突时拒绝并留在表单显示错误；`NotLink` / `BadLink` 记录编辑被拒绝；取消编辑磁盘与记录不变；`Missing` / `Invalid` 记录保存后按新值创建链接。
 - 编辑重建：Target 不变只改 Source 保存后实际链接指向新 Source（从 Target 可读到新 Source 内容）、状态正常；记录不一致（实际指向与记录 Source 不同）时双击编辑不改字段直接保存，会按记录 Source 重建实际链接并恢复「正常」；字段未改且实际已一致时保存不破坏链接。
 - 使用说明弹窗可打开 / 关闭：居中、宽度为可用宽度 90%、5 个横向页签（快速上手 / 创建链接 / 链接类型 / 注意事项 / 状态说明），默认快速上手，支持点击与左右方向键切换，包含相同 Source 合并显示说明；内容超出高度时内部滚动。
@@ -468,6 +474,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 | D20 | 右键首项新增编辑链接，复用链接对话框并同步磁盘 | 右键首项 `编辑链接` 复用 `LinkDialog`（编辑预填 Source / Target 拆分 / 类型；标题「编辑链接」、按钮「保存」）；`links:checkUpdate` / `links:update` 校验允许旧 Target 自身存在，`NotLink` / `BadLink` 拒绝编辑；PowerShell `update` 按目标是否变化先建新或临时链接再安全删旧，失败清理与回滚；DB `updateLink` 保留 `createTime` 并检查 Target 唯一；磁盘成功写库失败尝试回滚磁盘 | 2026-12-16 |
 | D21 | 行双击改为编辑链接 | `LinkTable` 行双击发出 `edit`（原 `open`），`App` 绑定到 `openEditDialog`，与右键首项「编辑链接」共用弹窗；打开 Target / Source 仅保留右键菜单入口；单击选中与右键菜单不变 | 2026-12-16 |
 | D22 | 编辑保存以实际链接状态为准，不一致或 Source 变更即重建 | 移除主进程仅按数据库字段相等跳过的逻辑；PowerShell `update` 对比实际 Target、实际指向与 LinkType，只有全部与期望一致才跳过磁盘操作；Source 变更（含 Target 不变）、记录不一致或 Target 缺失均重建 / 创建；字段未改且实际已一致时避免无意义删建 | 2026-12-16 |
+| D23 | 所有状态提供「移除条目」，只删记录不触碰磁盘 | 右键菜单固定八项，末尾新增 `移除条目`（所有状态可见），与 `删除链接` 并存；新增 `links:remove-record` 只删除 SQLite 记录，不调用 PowerShell / shell / 文件删除；`links:delete` 安全规则不变（`NotLink` / `BadLink` 仍报错）；ConfirmBubble 区分 `delete` / `remove-record` 模式，`移除条目` 标题与按钮为 `移除条目` 并说明不删除实际链接、Target 路径或 Source；e2e 覆盖 `NotLink` 与正常链接移除条目后磁盘内容保留 | 2026-12-16 |
 
 无待确认项。
 
@@ -501,7 +508,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 | 编辑链接 | 无（需删除后重新添加） | 新增：右键首项复用链接对话框，预填当前值；同步移动或重建实际链接并更新记录 |
 | 校验 / 刷新 | `Get-LinkState` 7 种状态与 tooltip 详情 | 保留（主进程批量 PowerShell 校验） |
 | 类型显示 | `目录联接 (Junction)` / `目录符号链接` / `文件符号链接` / 未知 | 表格类型列改纯中文（`目录联接` / `目录符号链接` / `文件符号链接` / `未知链接`），最长 6 字、列内居中 |
-| 删除 | 只删重解析点，拒绝普通路径 / 其他重解析点；链接不存在时只删记录 | 保留（Safety 规则与文案一致）；确认交互改为 ConfirmBubble |
+| 删除 / 移除条目 | 只删重解析点，拒绝普通路径 / 其他重解析点；链接不存在时只删记录 | 保留安全删除规则；新增所有状态可用的 `移除条目`（只删记录、不触碰磁盘） |
 | 打开 / 复制 / 定位 / 双击 / Enter / Delete / 右键菜单 | 有 | 保留打开、复制、右键菜单；双击改为打开编辑链接；右键含 `打开 Target` / `打开 Source`（相邻），下线「在资源管理器中显示链接」、底部「打开链接」「删除链接」按钮与行 Enter / Delete 快捷键 |
 | 管理员提示与以管理员身份重启 | 有 | 保留（顶部状态 + 底部按钮 / UAC 重启） |
 | 使用说明 | 4 标签弹窗（快速上手 / 创建链接 / 链接类型 / 注意事项 + 状态说明） | 居中弹窗承载同样内容 + 合并显示说明，5 个横向页签，宽度 90% 可用宽度 |
@@ -535,7 +542,7 @@ MVP 已实现（2026-12-15）。
 验证结果：
 
 - `pnpm check`：format / oxlint / eslint / vue-tsc / vitest / electron-vite build 全绿
-- `pnpm e2e`：全部通过（01 窗口骨架与空态、添加链接快捷填入 Source 最后一段、使用说明弹窗、添加链接对话框宽度随主窗口变化；02 创建 Junction 与同源一对多合并；03 状态校验与安全删除；04 全量导出与增量导入合并、旧格式拒绝；05 双击 / 右键编辑链接预填、改名改 Source 与目标占用校验；06 记录不一致直接编辑保存重建、只改 Source 重建）
+- `pnpm e2e`：全部通过（01 窗口骨架与空态、添加链接快捷填入 Source 最后一段、使用说明弹窗、添加链接对话框宽度随主窗口变化；02 创建 Junction 与同源一对多合并；03 状态校验、安全删除、`不是链接` 移除条目、移除条目保留实际链接与 Source；04 全量导出与增量导入合并、旧格式拒绝；05 双击 / 右键编辑链接预填、改名改 Source 与目标占用校验；06 记录不一致直接编辑保存重建、只改 Source 重建）
 - 未执行：`pnpm release` 打包（由用户手动执行）；管理员模式下的符号链接创建与「以管理员身份重启」为手动验收项（当前环境非管理员且未开开发者模式）；`pnpm dev` 未单独冒烟（e2e 以构建产物启动真实 Electron）
 
 落地备注：
@@ -544,5 +551,6 @@ MVP 已实现（2026-12-15）。
 - Windows PowerShell 5.1 下 `Split-Path -LiteralPath` 不能与 `-Parent` / `-Leaf` 同用，已改用 `[IO.Path]::GetDirectoryName` / `GetFileName`。
 - e2e 通过界面创建真实 Junction（自动类型 → `Junction`），并覆盖目标失效 / 恢复正常 / 链接不存在 / 不是链接拒绝删除 / 删除链接保留 Source / 全量导出与增量导入合并 / 旧格式拒绝 / 编辑链接；`MKL_EXPORT_FILE` / `MKL_IMPORT_FILE` 测试缝绕过系统文件对话框。
 - 编辑链接：`LinkDialog` 复用添加 / 编辑两种模式；PowerShell `checkUpdate` / `update` 使用 `Get-SafeRemovableLink` / `Remove-ReparsePoint` 共用安全判定，原地改 Source/类型时用临时链接 `Directory.Move`（已实测 Junction 只改目录项、不搬内容）；`NotLink` / `BadLink` 拒绝编辑，`Missing` / `Invalid` 按新值创建；目标被占用或与其他记录冲突时拒绝；写库失败尝试磁盘回滚；保存时以实际链接状态为准，Source 变更（含 Target 不变）、记录不一致或 Target 缺失都会重建 / 创建，实际已一致才跳过磁盘操作。
+- 移除条目：所有状态右键菜单均有 `移除条目`，走 `links:remove-record` 仅删除数据库记录；`links:delete` 安全规则不变，`NotLink` 仍报安全错误；ConfirmBubble 按 `mode` 区分删除与移除文案/按钮，e2e 验证移除条目后实际 Junction 或普通目录及其中文件均保留。
 - 依赖按模板 manifest 保留 `^` 范围，实际锁定版本以 `pnpm-lock.yaml` 为准。
 - 提权重启保持数据目录：UAC 提升后 `ELECTRON_RENDERER_URL` 丢失曾把 dev 实例误判为 release；改用 `process.defaultApp` 判 dev、通过 `--mkl-data-dir` 转发数据目录，日志路径改基于 `app.getAppPath()`，数据库打开失败显示错误框；不转发 dev server 地址（旧实例退出后 dev server 关闭，转发会白屏）；release 提权重启已手动验证正常，dev 下提权后加载已构建的 `out/renderer`（需先构建过）。

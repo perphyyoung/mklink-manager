@@ -10,6 +10,7 @@ const api: Api = {
   checkUpdate: (input: UpdateInput) => ipcRenderer.invoke("links:checkUpdate", input),
   updateLink: (input: UpdateInput) => ipcRenderer.invoke("links:update", input),
   deleteLink: (id: number) => ipcRenderer.invoke("links:delete", { id }),
+  removeRecord: (id: number) => ipcRenderer.invoke("links:remove-record", { id }),
   openLink: (id: number) => ipcRenderer.invoke("links:open", { id }),
   openSourceLink: (id: number) => ipcRenderer.invoke("links:open-source", { id }),
   copyText: (text: string) => ipcRenderer.invoke("clipboard:write", text),
