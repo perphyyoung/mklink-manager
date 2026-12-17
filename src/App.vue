@@ -16,10 +16,12 @@ interface AlertItem {
   message: string;
 }
 
+type ToastTone = "ok" | "warn" | "error" | "info";
+
 interface ToastItem {
   id: number;
   message: string;
-  tone: "ok" | "error";
+  tone: ToastTone;
 }
 
 interface MenuState {
@@ -36,8 +38,13 @@ interface ConfirmState {
   mode: "delete" | "remove-record";
 }
 
-const buttonClass =
-  "rounded border border-slate-600 px-3 py-1.5 text-sm text-slate-200 hover:border-sky-500 disabled:cursor-not-allowed disabled:opacity-40";
+const buttonBase =
+  "inline-flex items-center gap-1.5 rounded border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 disabled:cursor-not-allowed disabled:opacity-40";
+const primaryButtonClass = `${buttonBase} border-sky-400 bg-sky-400 font-medium text-slate-950 hover:border-sky-300 hover:bg-sky-300`;
+const checkButtonClass = `${buttonBase} border-sky-700/70 bg-sky-950/30 text-sky-100 hover:border-sky-400 hover:bg-sky-950/50`;
+const dataButtonClass = `${buttonBase} border-emerald-700/70 bg-emerald-950/30 text-emerald-100 hover:border-emerald-400 hover:bg-emerald-950/55`;
+const ghostButtonClass = `${buttonBase} border-transparent text-slate-400 hover:border-slate-700 hover:bg-slate-800/60 hover:text-slate-100`;
+const elevateButtonClass = `${buttonBase} border-amber-600/70 bg-amber-950/30 text-amber-100 hover:border-amber-400 hover:bg-amber-950/55`;
 
 const info = ref<AppInfo | null>(null);
 const views = ref<LinkView[]>([]);
@@ -75,7 +82,7 @@ function dismissAlert(id: number): void {
   alerts.value = alerts.value.filter((alert) => alert.id !== id);
 }
 
-function pushToast(message: string, tone: "ok" | "error" = "ok"): void {
+function pushToast(message: string, tone: ToastTone = "ok"): void {
   const id = nextKey();
   toasts.value = [...toasts.value, { id, message, tone }];
   window.setTimeout(() => {
@@ -271,6 +278,7 @@ async function importLinks(): Promise<void> {
     if ("cancelled" in result) return;
     pushToast(
       `导入完成：新增 ${result.added}，更新 ${result.updated}，跳过 ${result.unchanged}，冲突 ${result.conflicts}，无效 ${result.invalid}`,
+      result.conflicts > 0 || result.invalid > 0 ? "warn" : "ok",
     );
     for (const warning of result.warnings) pushAlert(warning);
     await refresh(true);
@@ -326,29 +334,38 @@ onMounted(async () => {
     </main>
 
     <footer class="flex shrink-0 flex-col gap-2 border-t border-slate-800 bg-slate-900 px-4 py-3">
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="button" :class="buttonClass" :disabled="busy" @click="openAddDialog(null)">
-          添加链接
-        </button>
-        <button type="button" :class="buttonClass" :disabled="busy" @click="refresh()">
-          校验 / 刷新
-        </button>
-        <button type="button" :class="buttonClass" @click="helpOpen = true">使用说明</button>
-        <button type="button" :class="buttonClass" :disabled="busy" @click="exportLinks">
-          全量导出
-        </button>
-        <button type="button" :class="buttonClass" :disabled="busy" @click="importLinks">
-          增量导入
-        </button>
-        <button
-          v-if="info && !info.isAdmin"
-          type="button"
-          :class="buttonClass"
-          :disabled="busy"
-          @click="elevateApp"
-        >
-          以管理员身份重启
-        </button>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            :class="primaryButtonClass"
+            :disabled="busy"
+            @click="openAddDialog(null)"
+          >
+            添加链接
+          </button>
+          <button type="button" :class="checkButtonClass" :disabled="busy" @click="refresh()">
+            校验 / 刷新
+          </button>
+          <button type="button" :class="dataButtonClass" :disabled="busy" @click="exportLinks">
+            全量导出
+          </button>
+          <button type="button" :class="dataButtonClass" :disabled="busy" @click="importLinks">
+            增量导入
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" :class="ghostButtonClass" @click="helpOpen = true">使用说明</button>
+          <button
+            v-if="info && !info.isAdmin"
+            type="button"
+            :class="elevateButtonClass"
+            :disabled="busy"
+            @click="elevateApp"
+          >
+            以管理员身份重启
+          </button>
+        </div>
       </div>
       <p class="text-xs text-slate-400" data-testid="status-bar">
         共 {{ groups.length }} 个 Source · {{ stats.total }} 条链接　|　正常 {{ stats.ok }}　|　异常

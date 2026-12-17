@@ -50,8 +50,8 @@ test("创建 Junction 并按同 Source 合并为一组", async ({ slot }) => {
     "复制 Target（链接路径）",
     "复制 Source（源路径）",
     "校验 / 刷新",
-    "删除链接",
     "移除条目",
+    "删除链接",
   ]);
   await expect(
     menu.getByRole("menuitem", { name: "在资源管理器中显示链接", exact: true }),
