@@ -1,6 +1,6 @@
 {
   "name": "mklink-manager",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Windows 11 符号链接（Junction / SymbolicLink）管理工具",
   "author": "perphyyoung",
