@@ -1,9 +1,19 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test } from "./fixtures";
+
+function appVersionLabel(): string {
+  const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as {
+    version: string;
+  };
+  return `v${pkg.version}`;
+}
 
 test("窗口骨架与空态", async ({ slot }) => {
   const { page } = slot;
 
   await expect(page.getByRole("heading", { name: "符号链接管理器", exact: true })).toBeVisible();
+  await expect(page.getByTestId("app-version")).toHaveText(appVersionLabel());
   await expect(page.getByText("暂无链接记录，点击“添加链接”创建", { exact: true })).toBeVisible();
 
   const isAdmin = await page.evaluate(async () => (await window.api.info()).isAdmin);

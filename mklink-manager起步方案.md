@@ -214,7 +214,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 
 ### 5.1 主窗口（自上而下）
 
-1. **顶部 header**：左侧标题「符号链接管理器」；右侧管理员状态：非管理员显示 `● 未以管理员运行：目录联接可用，其他类型链接可能需要提升`，管理员显示 `● 已以管理员身份运行`（配色见 [design.md 颜色约定](design.md#颜色约定)）。标题下方副标题：`Source（源）= 已存在的真实文件/文件夹 → Target（目标）= 要新建的链接路径（不能已存在）`。副标题沿用来源，管理员提示按本方案文案。
+1. **顶部 header**：左侧标题「符号链接管理器」与版本号 `v<version>`（紧跟标题右侧，`text-xs text-slate-400`，无边框徽标，构建期 `APP_VERSION` 注入）；右侧管理员状态：非管理员显示 `● 未以管理员运行：目录联接可用，其他类型链接可能需要提升`，管理员显示 `● 已以管理员身份运行`（配色见 [design.md 颜色约定](design.md#颜色约定)）。标题下方副标题：`Source（源）= 已存在的真实文件/文件夹 → Target（目标）= 要新建的链接路径（不能已存在）`。副标题沿用来源，管理员提示按本方案文案。
 2. **链接表格**（唯一滚动容器，表头 sticky）：
    - 列顺序沿用来源：`状态 | Source（源路径 / 真实数据） | Target（链接路径 / 新建） | 类型 | 创建时间`；表头全部左右居中（数据行仍仅状态 / 类型居中）。
    - **Source 列按组纵向合并**：同一 Source 组在表格中展开为 `tbody`；组内第一行的 Source 单元格设置 `rowSpan = 组内记录数`，其余行不渲染 Source 单元格。合并单元格内容：Source 路径（整段连续单行末尾省略，仅末段用颜色区分 emerald-200，完整路径放 tooltip）与右侧 24px `+` 图标按钮（默认透明占位，hover 或键盘聚焦显示；`title` / `aria-label` 为 `添加同源链接`，点击打开添加对话框并预填该 Source）；空 Source 组不显示按钮，占位「（未记录 Source）」弱色不高亮；不显示链接数徽标。
@@ -446,6 +446,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 - Target 组内排序：同一 Source 组内多个 Target 悬停 Target 单元格时右侧显示上下箭头，单 Target 组无箭头；首行上移、末行下移禁用；点击上下移只在同 Source 组内交换相邻行，Source 合并单元格 `rowSpan`、Source 分组、状态栏计数不变，不选中行、不打开编辑弹窗；不能跨 Source 组移动；顺序写入 `localStorage["mkl.targetOrder"]`，重启后恢复；新增链接追加末尾、失效 id 忽略。
 - 表头与排序：5 个表头全部左右居中；Source 表头点击按 `原序 → 升序 → 降序 → 原序` 循环，仅用方向箭头区分（原序双向、升序向上、降序向下），不显示状态文字与 `title` 说明；`aria-sort` / `data-sort-state` 与 `aria-label="Source 排序"` 保留供无障碍与测试；升 / 降序按 Source 路径忽略大小写 + 数字自然排序，空 Source 组固定最后，合并组 `rowSpan` 与组内行顺序不变；刷新 / 增删 / 编辑后保持当前排序；重启后从 `localStorage` 键 `mkl.sourceSort` 恢复排序（缺失 / 非法值回退原序），切回原序时删除该键；存储不可用不影响当前会话排序。
 - 路径末段着色：Source 与 Target 路径最后一段仅用颜色区分（emerald-200 / cyan-200），前缀与尾分隔符 slate-300；整段路径连续单行显示、末尾统一省略，不拆分布局、不改变字重；完整路径仍在 `title` tooltip；空 Source 占位「（未记录 Source）」弱色不高亮。
+- 版本号：左上角标题右侧显示 `v<package.json.version>`（当前 `v0.1.1`，格式 `vx.x.x`），使用构建期 `APP_VERSION` 首屏同步显示、不等待 `app:info`、不硬编码；e2e 与 `package.json.version` 对齐。
 - 界面配色：右键菜单、底部按钮、Toast、弹窗、确认气泡、Alert 与状态色遵循 [design.md 颜色约定](design.md#颜色约定)（色点 / 色条 / 图标 / 文字多重编码、focus-visible ring、对比度 ≥ 4.5:1）。
 - 编辑链接：双击行或右键首项打开「编辑链接」弹窗，Source / Target 父文件夹与名称 / 类型 / 完整 Target 预览正确预填；修改链接名称或 Source 保存后实际链接移动到新 Target 或重新指向新 Source，列表行与 Source 分组更新、状态正常、原 `createTime` 保留；目标被其他文件占用或与其他记录冲突时拒绝并留在表单显示错误；`NotLink` / `BadLink` 记录编辑被拒绝；取消编辑磁盘与记录不变；`Missing` / `Invalid` 记录保存后按新值创建链接。
 - 编辑重建：Target 不变只改 Source 保存后实际链接指向新 Source（从 Target 可读到新 Source 内容）、状态正常；记录不一致（实际指向与记录 Source 不同）时双击编辑不改字段直接保存，会按记录 Source 重建实际链接并恢复「正常」；字段未改且实际已一致时保存不破坏链接。
@@ -489,6 +490,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 | D25 | 表头全居中，Source 列三态循环排序（持久化见 D26） | 5 个表头统一 `text-center`；Source 表头内居中按钮仅显示方向箭头（`aria-label="Source 排序"`，原序双向箭头、升序向上、降序向下，`th` 带 `aria-sort`，无状态文字与 `title` 说明）点击按 `原序 → 升序 → 降序 → 原序` 循环；`sortSourceGroups` 按 Source 路径自然排序，空 Source 组在升 / 降序固定最后，组内行顺序不变；仅重排合并组，不写库 | 2026-12-16 |
 | D26 | Source 排序偏好持久化到 `localStorage` | 键 `mkl.sourceSort`，仅存 `asc` / `desc`，原序删键；无键 / 非法值回退原序；`LinkTable` setup 同步读取避免首帧跳序；读写 `try/catch` 失败保留会话排序；不写库 / 不参与导出导入；单窗口应用不做 `storage` 事件同步；e2e 07 验证重启恢复与切回原序清除键 | 2026-12-16 |
 | D27 | 同 Source 内 Target 支持悬停上下移并持久化 | 仅组内 Target > 1 时 Target 单元格右侧预留约 52px 箭头栏（上移 / 下移按钮，无 `title` 说明），悬停 Target 单元格或键盘焦点进入显示；首末项禁用，点击 / 双击阻止冒泡，不跨组；顺序存 `localStorage` 键 `mkl.targetOrder`（JSON `{ groupKey: [linkId...] }`），setup 同步读取、`try/catch`、非法回退 `{}`；新项末尾、失效 id 忽略、改 Target 名保位、改 Source 换组追加；不写库 / 不参与导出导入；e2e 08 验证边界、跨组、单 Target 无箭头与重启恢复 | 2026-12-16 |
+| D28 | 左上角显示版本号 `vx.x.x` | 来源 `package.json.version`，`electron.vite.config.ts` 通过 `define` 注入 `APP_VERSION`，`App.vue` 渲染 `v${APP_VERSION}`，首屏立即显示、不等待 `app:info`、不硬编码、不新增 IPC；位置在顶部标题右侧，`text-xs font-normal text-slate-400`，无边框徽标；e2e 01 断言与 `package.json.version` 一致 | 2026-12-17 |
 
 无待确认项。
 
@@ -570,5 +572,6 @@ MVP 已实现（2026-12-15）。
 - 移除条目：所有状态右键菜单均有 `移除条目`，走 `links:remove-record` 仅删除数据库记录；`links:delete` 安全规则不变，`NotLink` 仍报安全错误；ConfirmBubble 按 `mode` 区分删除与移除文案/按钮，e2e 验证移除条目后实际 Junction 或普通目录及其中文件均保留。
 - Source 排序：表头全部居中，Source 表头按钮三态循环（原序 → 升序 → 降序 → 原序），仅方向箭头无说明文字；排序纯函数 `sortSourceGroups` 单测覆盖数字自然序、空 Source 组末尾与组内顺序不变；偏好存 `localStorage` 键 `mkl.sourceSort`（`parseSourceSortMode` / `serializeSourceSortMode` 单测覆盖）；e2e `07` 用 `MKL_IMPORT_FILE` 导入多个 Source 组验证 `aria-sort`、`data-sort-state`、`rowspan` 分组，关闭后以同一 `appData` 重启恢复升序，最后切回原序并验证存储键被删除。
 - Target 排序：`group.ts` 的 `parseTargetOrder` / `serializeTargetOrder` / `applyTargetOrder` / `moveLinkInGroup` 单测覆盖非法值、失效 id、新 id 追加与边界；e2e `08` 用 `MKL_IMPORT_FILE` 导入同 Source 三条 + 另一 Source 一条，验证悬停显示箭头（`opacity 0→1`）、首末禁用、上下移只改组内顺序、不触发编辑弹窗、单 Target 无箭头，`localStorage["mkl.targetOrder"]` 写入并在重启后恢复顺序。
+- 版本号：`electron.vite.config.ts` 的 renderer `define` 注入 `APP_VERSION`（来源 `package.json.version`），`src/types/env.d.ts` 声明全局常量，`App.vue` 在标题右侧渲染 `v${APP_VERSION}`；e2e `01` 读取 `package.json.version` 断言 `app-version` 文本为 `v0.1.1`。
 - 依赖按模板 manifest 保留 `^` 范围，实际锁定版本以 `pnpm-lock.yaml` 为准。
 - 提权重启保持数据目录：UAC 提升后 `ELECTRON_RENDERER_URL` 丢失曾把 dev 实例误判为 release；改用 `process.defaultApp` 判 dev、通过 `--mkl-data-dir` 转发数据目录，日志路径改基于 `app.getAppPath()`，数据库打开失败显示错误框；不转发 dev server 地址（旧实例退出后 dev server 关闭，转发会白屏）；release 提权重启已手动验证正常，dev 下提权后加载已构建的 `out/renderer`（需先构建过）。

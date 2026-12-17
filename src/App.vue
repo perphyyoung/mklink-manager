@@ -46,6 +46,8 @@ const dataButtonClass = `${buttonBase} border-emerald-700/70 bg-emerald-950/30 t
 const ghostButtonClass = `${buttonBase} border-transparent text-slate-400 hover:border-slate-700 hover:bg-slate-800/60 hover:text-slate-100`;
 const elevateButtonClass = `${buttonBase} border-amber-600/70 bg-amber-950/30 text-amber-100 hover:border-amber-400 hover:bg-amber-950/55`;
 
+const appVersion = `v${APP_VERSION}`;
+
 const info = ref<AppInfo | null>(null);
 const views = ref<LinkView[]>([]);
 const busy = ref(false);
@@ -300,7 +302,12 @@ onMounted(async () => {
   <div class="flex h-full flex-col overflow-hidden">
     <header class="flex shrink-0 flex-col gap-1 border-b border-slate-800 px-4 py-3">
       <div class="flex items-center justify-between gap-4">
-        <h1 class="text-lg font-semibold text-slate-100">符号链接管理器</h1>
+        <div class="flex items-center gap-2">
+          <h1 class="text-lg font-semibold text-slate-100">符号链接管理器</h1>
+          <span data-testid="app-version" class="text-xs font-normal text-slate-400">{{
+            appVersion
+          }}</span>
+        </div>
         <span
           data-testid="admin-status"
           class="flex items-center gap-1.5 text-xs"
