@@ -45,7 +45,7 @@ function onTabKeydown(event: KeyboardEvent, index: number): void {
       role="dialog"
       aria-modal="true"
       aria-label="使用说明"
-      class="flex max-h-full w-[90%] flex-col rounded border border-slate-700 bg-slate-900 shadow-xl"
+      class="flex h-[380px] max-h-full w-[90%] flex-col overflow-hidden rounded border border-slate-700 bg-slate-900 shadow-xl"
     >
       <header
         class="flex shrink-0 items-center justify-between border-b border-slate-800 px-4 py-3"

@@ -73,6 +73,27 @@ test("使用说明弹窗页签开合", async ({ slot }) => {
     "aria-selected",
     "true",
   );
+  const tablist = dialog.getByRole("tablist", { name: "使用说明章节", exact: true });
+  const initialBox = await dialog.boundingBox();
+  const initialTabBox = await tablist.boundingBox();
+  if (!initialBox || !initialTabBox) throw new Error("使用说明弹窗不可见");
+
+  const expectLayoutStable = async (): Promise<void> => {
+    await expect
+      .poll(async () => {
+        const box = await dialog.boundingBox();
+        const tabs = await tablist.boundingBox();
+        if (!box || !tabs) return Number.POSITIVE_INFINITY;
+        return Math.max(
+          Math.abs(box.x - initialBox.x),
+          Math.abs(box.y - initialBox.y),
+          Math.abs(box.width - initialBox.width),
+          Math.abs(box.height - initialBox.height),
+          Math.abs(tabs.y - initialTabBox.y),
+        );
+      })
+      .toBeLessThanOrEqual(1);
+  };
 
   const checkTab = async (name: string): Promise<void> => {
     const tab = dialog.getByRole("tab", { name, exact: true });
@@ -80,6 +101,7 @@ test("使用说明弹窗页签开合", async ({ slot }) => {
     await tab.click();
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await expect(dialog.getByRole("tabpanel", { name, exact: true })).toBeVisible();
+    await expectLayoutStable();
   };
   await checkTab("快速上手");
   await checkTab("创建链接");
