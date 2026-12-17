@@ -53,6 +53,7 @@ D:\skills-hub\modern-web-guidance\skills\modern-web-guidance
 
 - 启动加载已登记链接并校验状态（7 种状态沿用来源：正常 / 目标失效 / 链接不存在 / 不是链接 / 链接异常 / 记录不一致 / 记录无效）
 - **同 Source 合并展示**：按规范化 `sourcePath` 分组，Source 列合并为一个单元格（跨组内全部 Target 行）；行数本身表达链接数，不显示链接数徽标；路径右侧 hover / 聚焦时显示 `+` 图标按钮（`title` / `aria-label` 为「添加同源链接」）作为添加入口
+- 同 Source 内 Target 排序：组内多个 Target 时，悬停 Target 单元格右侧显示上移 / 下移箭头，只允许同组相邻交换（首行上移、末行下移禁用）；顺序保存到 `localStorage` 键 `mkl.targetOrder`，重启保留
 - 添加链接：Source（输入或浏览文件夹 / 文件）、Target 父文件夹 + 链接名称（或完整 Target）、类型选择（自动 / 目录符号链接 / 目录联接 / 文件符号链接）；创建前校验与警告确认
 - 编辑链接：右键菜单首项打开与添加链接相同的弹窗，预填 Source / Target 父文件夹 + 名称 / 类型；保存时同步移动或重建实际链接并更新记录；`NotLink` / `BadLink` 拒绝编辑，`Missing` / `Invalid` 按新值创建
 - 删除链接：只删链接本身（安全判定同来源）；链接不存在时确认后只删记录；普通路径与其他重解析点拒绝删除
@@ -203,6 +204,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 - 名称校验（见 4.2 第 4 条）。
 - 分组键：小写化 + 统一分隔符 + 去尾斜杠。
 - Source 排序：`nextSourceSort` 三态循环 `original → asc → desc → original`；`sortSourceGroups` 按 `sourcePath` 自然排序（`localeCompare("zh-CN", { numeric: true, sensitivity: "base" })`），空 Source 组在升 / 降序固定最后，组内 `links` 顺序不变，入参不修改；偏好读写：`SOURCE_SORT_STORAGE_KEY = "mkl.sourceSort"`、`parseSourceSortMode`（仅接受 `asc` / `desc`，其余回退 `original`）、`serializeSourceSortMode`（`original` 返回 `null` 用于删键）。
+- Target 组内排序：`TARGET_ORDER_STORAGE_KEY = "mkl.targetOrder"`；`parseTargetOrder` 只接受 `Record<string, 正整数数组>`（过滤非法条目，忽略 `__proto__` 等危险键）；`serializeTargetOrder` 省略空数组，全空返回 `null`；`applyTargetOrder` 按存储 id 顺序排列、新 id 追加末尾、失效 id 忽略且不修改入参；`moveLinkInGroup` 只交换组内相邻项，边界 / 未知 id 返回 `null`。
 - 包含判定：`isInside(child, parent)`（大小写不敏感、按路径段比较，避免 `C:\ab` 误判为 `C:\a` 的子路径）。
 - 读取到的链接目标前缀归一（`\\?\`、`\??\`、`UNC\`，来源 `Get-LinkTargetPath` 规则）。
 
@@ -217,7 +219,8 @@ CREATE INDEX idx_links_target ON links(target_path);
    - 列顺序沿用来源：`状态 | Source（源路径 / 真实数据） | Target（链接路径 / 新建） | 类型 | 创建时间`；表头全部左右居中（数据行仍仅状态 / 类型居中）。
    - **Source 列按组纵向合并**：同一 Source 组在表格中展开为 `tbody`；组内第一行的 Source 单元格设置 `rowSpan = 组内记录数`，其余行不渲染 Source 单元格。合并单元格内容：Source 路径（整段连续单行末尾省略，仅末段用颜色区分 emerald-200，完整路径放 tooltip）与右侧 24px `+` 图标按钮（默认透明占位，hover 或键盘聚焦显示；`title` / `aria-label` 为 `添加同源链接`，点击打开添加对话框并预填该 Source）；空 Source 组不显示按钮，占位「（未记录 Source）」弱色不高亮；不显示链接数徽标。
    - **Source 表头三态循环排序**：Source 表头内居中排序按钮（`aria-label="Source 排序"`，仅显示方向箭头：原序双向箭头灰色，升序向上箭头 / 降序向下箭头 `sky-300`，不显示状态文字与 `title` 说明；`th` 带 `aria-sort`，按钮带 `data-sort-state`）；点击按 `原序 → 升序 → 降序 → 原序` 循环；仅重排 Source 合并组，组内 Target 行顺序不变；升 / 降序按 Source 路径忽略大小写 + 数字自然排序，空 Source 组固定最后；偏好持久化到 `localStorage` 键 `mkl.sourceSort`（仅存 `asc` / `desc`，原序删键，非法值回退原序），`LinkTable` setup 同步读取避免首帧跳序，读写 `try/catch` 失败保留会话排序；不写库、不参与导出 / 导入。
-   - 组内各行：状态（色点 + 文案；tooltip 显示检测详情，左右居中）、Target 路径（整段连续单行末尾省略，仅末段用颜色区分 cyan-200，完整路径放 tooltip）、类型文案（只显示中文，最长 6 字：`目录联接` / `目录符号链接` / `文件符号链接` / `未知链接`，左右居中）、创建时间（`yyyy-MM-dd HH:mm:ss`）。
+   - **Target 组内上下移**：仅组内 Target 数量 > 1 时，Target 单元格右侧预留约 52px 箭头栏（两个 24px 按钮：`aria-label` 为 `上移 Target` / `下移 Target`，`data-testid` 为 `move-target-up` / `move-target-down`，14px 内联箭头，无 `title` 说明）；默认 `opacity-0 pointer-events-none`，悬停 Target 单元格（`group/target`）或键盘焦点进入（`group-focus-within/target`）时显示；单 Target 组不渲染；首行上移禁用、末行下移禁用（`disabled:opacity-30`）；`@click.stop` 且阻止双击冒泡，不选中行、不打开编辑弹窗；只交换同组相邻项，不跨组。顺序持久化到 `localStorage` 键 `mkl.targetOrder`（JSON `{ groupKey: [linkId...] }`），setup 同步读取，非法结构回退 `{}`；新链接追加末尾、失效 id 忽略、改 Target 名保留位置、改 Source 换组追加；不写库、不参与导出 / 导入。
+   - 组内各行：状态（色点 + 文案；tooltip 显示检测详情，左右居中）、Target 路径（整段连续单行末尾省略，仅末段用颜色区分 cyan-200，完整路径放 tooltip；右侧悬停箭头栏）、类型文案（只显示中文，最长 6 字：`目录联接` / `目录符号链接` / `文件符号链接` / `未知链接`，左右居中）、创建时间（`yyyy-MM-dd HH:mm:ss`）。
    - 分隔线：表头与数据行每列之间有竖向列线（`slate-800`），组间线与表头底线为 `slate-700`，组内行线为 `slate-800`；最后一行下方也显示行线；类型列宽按最长 6 字设计（`w-32`）。
    - 组间用分隔线或交替底色区分；组内行间细线；合并单元格顶部对齐。
    - 行交互：单击选中 Target 行；双击打开编辑链接；右键弹出菜单；键盘 Enter / Delete 不触发打开或删除。点击合并的 Source 单元格不改变 Target 选中状态。
@@ -440,6 +443,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 - 删除：确认后只删除链接本身，Source 内容不变；链接不存在时确认后只删记录；Target 为普通文件 / 文件夹 / 其他重解析点时 `删除链接` 拒绝并提示；删除失败不删记录。
 - 移除条目：所有状态右键菜单都有 `移除条目`；确认气泡标题与按钮为 `移除条目`，说明不删除实际链接 / Target 路径 / Source 内容；确认后仅数据库记录移除、行消失；真实链接或普通目录及其中的文件仍留在磁盘，Source 内容不变。
 - 右键菜单八项（`编辑链接` / `打开 Target` / `打开 Source` / 复制 Target / 复制 Source / 校验·刷新 / 移除条目 / 删除链接，分三组带分隔线）、双击行打开编辑链接、右键菜单复制路径、删除与移除均可用；底部无「打开链接」「删除链接」按钮；行 Enter 不打开 Target、Delete 不触发删除；「打开 Source」对空 Source 记录提示无法打开。
+- Target 组内排序：同一 Source 组内多个 Target 悬停 Target 单元格时右侧显示上下箭头，单 Target 组无箭头；首行上移、末行下移禁用；点击上下移只在同 Source 组内交换相邻行，Source 合并单元格 `rowSpan`、Source 分组、状态栏计数不变，不选中行、不打开编辑弹窗；不能跨 Source 组移动；顺序写入 `localStorage["mkl.targetOrder"]`，重启后恢复；新增链接追加末尾、失效 id 忽略。
 - 表头与排序：5 个表头全部左右居中；Source 表头点击按 `原序 → 升序 → 降序 → 原序` 循环，仅用方向箭头区分（原序双向、升序向上、降序向下），不显示状态文字与 `title` 说明；`aria-sort` / `data-sort-state` 与 `aria-label="Source 排序"` 保留供无障碍与测试；升 / 降序按 Source 路径忽略大小写 + 数字自然排序，空 Source 组固定最后，合并组 `rowSpan` 与组内行顺序不变；刷新 / 增删 / 编辑后保持当前排序；重启后从 `localStorage` 键 `mkl.sourceSort` 恢复排序（缺失 / 非法值回退原序），切回原序时删除该键；存储不可用不影响当前会话排序。
 - 路径末段着色：Source 与 Target 路径最后一段仅用颜色区分（emerald-200 / cyan-200），前缀与尾分隔符 slate-300；整段路径连续单行显示、末尾统一省略，不拆分布局、不改变字重；完整路径仍在 `title` tooltip；空 Source 占位「（未记录 Source）」弱色不高亮。
 - 界面配色：右键菜单、底部按钮、Toast、弹窗、确认气泡、Alert 与状态色遵循 [design.md 颜色约定](design.md#颜色约定)（色点 / 色条 / 图标 / 文字多重编码、focus-visible ring、对比度 ≥ 4.5:1）。
@@ -484,6 +488,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 | D24 | 右键菜单 / 底部按钮 / Toast 按动作意图配色与分组 | 配色与组件落点统一收敛到 [design.md 颜色约定](design.md#颜色约定)；右键菜单分三组、`移除条目` 在 `删除链接` 前，底部按钮分左右两组，Toast 扩为 `ok` / `warn` / `error` / `info` 四态，所有交互元素加 focus-visible ring；具体色值不再在其他文档重复 | 2026-12-16 |
 | D25 | 表头全居中，Source 列三态循环排序（持久化见 D26） | 5 个表头统一 `text-center`；Source 表头内居中按钮仅显示方向箭头（`aria-label="Source 排序"`，原序双向箭头、升序向上、降序向下，`th` 带 `aria-sort`，无状态文字与 `title` 说明）点击按 `原序 → 升序 → 降序 → 原序` 循环；`sortSourceGroups` 按 Source 路径自然排序，空 Source 组在升 / 降序固定最后，组内行顺序不变；仅重排合并组，不写库 | 2026-12-16 |
 | D26 | Source 排序偏好持久化到 `localStorage` | 键 `mkl.sourceSort`，仅存 `asc` / `desc`，原序删键；无键 / 非法值回退原序；`LinkTable` setup 同步读取避免首帧跳序；读写 `try/catch` 失败保留会话排序；不写库 / 不参与导出导入；单窗口应用不做 `storage` 事件同步；e2e 07 验证重启恢复与切回原序清除键 | 2026-12-16 |
+| D27 | 同 Source 内 Target 支持悬停上下移并持久化 | 仅组内 Target > 1 时 Target 单元格右侧预留约 52px 箭头栏（上移 / 下移按钮，无 `title` 说明），悬停 Target 单元格或键盘焦点进入显示；首末项禁用，点击 / 双击阻止冒泡，不跨组；顺序存 `localStorage` 键 `mkl.targetOrder`（JSON `{ groupKey: [linkId...] }`），setup 同步读取、`try/catch`、非法回退 `{}`；新项末尾、失效 id 忽略、改 Target 名保位、改 Source 换组追加；不写库 / 不参与导出导入；e2e 08 验证边界、跨组、单 Target 无箭头与重启恢复 | 2026-12-16 |
 
 无待确认项。
 
@@ -513,6 +518,7 @@ CREATE INDEX idx_links_target ON links(target_path);
 | --- | --- | --- |
 | 主列表 | DataGridView 逐行平铺（同 Source 重复显示） | 同 Source 合并 Source 单元格（一对多）；其余列每 Target 一行 |
 | Source 排序 | 无 | 新增 Source 表头三态循环排序（原序 / 升序 / 降序），表头全部居中，空 Source 组固定最后 |
+| Target 组内排序 | 无 | 同一 Source 多 Target 悬停右侧上下箭头调整顺序，仅组内交换，localStorage 持久化 |
 | Source / Target 语义与方向 | 明确标注并在帮助中解释 | 保留（副标题、表头、帮助文案沿用） |
 | 添加链接 | 模态对话框、Source 文件夹 / 文件选择、Target 父目录 + 名称、4 种类型、校验、权限 / 同步盘 / 网络警告 | 保留；新增「添加同源链接」预填 Source；错误在表单内展示；警告一次确认 |
 | 编辑链接 | 无（需删除后重新添加） | 新增：右键首项复用链接对话框，预填当前值；同步移动或重建实际链接并更新记录 |
@@ -552,7 +558,7 @@ MVP 已实现（2026-12-15）。
 验证结果：
 
 - `pnpm check`：format / oxlint / eslint / vue-tsc / vitest / electron-vite build 全绿
-- `pnpm e2e`：全部通过（01 窗口骨架与空态、添加链接快捷填入 Source 最后一段、使用说明弹窗、添加链接对话框宽度随主窗口变化；02 创建 Junction 与同源一对多合并、表头全居中；03 状态校验、安全删除、`不是链接` 移除条目、移除条目保留实际链接与 Source；04 全量导出与增量导入合并、旧格式拒绝；05 双击 / 右键编辑链接预填、改名改 Source 与目标占用校验；06 记录不一致直接编辑保存重建、只改 Source 重建；07 Source 表头三态循环排序、重启后恢复且原序清除存储）
+- `pnpm e2e`：全部通过（01 窗口骨架与空态、添加链接快捷填入 Source 最后一段、使用说明弹窗、添加链接对话框宽度随主窗口变化；02 创建 Junction 与同源一对多合并、表头全居中；03 状态校验、安全删除、`不是链接` 移除条目、移除条目保留实际链接与 Source；04 全量导出与增量导入合并、旧格式拒绝；05 双击 / 右键编辑链接预填、改名改 Source 与目标占用校验；06 记录不一致直接编辑保存重建、只改 Source 重建；07 Source 表头三态循环排序、重启后恢复且原序清除存储；08 同 Source 内 Target 悬停上下移、边界禁用、不跨组、单 Target 无箭头、重启保留顺序）
 - 未执行：`pnpm release` 打包（由用户手动执行）；管理员模式下的符号链接创建与「以管理员身份重启」为手动验收项（当前环境非管理员且未开开发者模式）；`pnpm dev` 未单独冒烟（e2e 以构建产物启动真实 Electron）
 
 落地备注：
@@ -563,5 +569,6 @@ MVP 已实现（2026-12-15）。
 - 编辑链接：`LinkDialog` 复用添加 / 编辑两种模式；PowerShell `checkUpdate` / `update` 使用 `Get-SafeRemovableLink` / `Remove-ReparsePoint` 共用安全判定，原地改 Source/类型时用临时链接 `Directory.Move`（已实测 Junction 只改目录项、不搬内容）；`NotLink` / `BadLink` 拒绝编辑，`Missing` / `Invalid` 按新值创建；目标被占用或与其他记录冲突时拒绝；写库失败尝试磁盘回滚；保存时以实际链接状态为准，Source 变更（含 Target 不变）、记录不一致或 Target 缺失都会重建 / 创建，实际已一致才跳过磁盘操作。
 - 移除条目：所有状态右键菜单均有 `移除条目`，走 `links:remove-record` 仅删除数据库记录；`links:delete` 安全规则不变，`NotLink` 仍报安全错误；ConfirmBubble 按 `mode` 区分删除与移除文案/按钮，e2e 验证移除条目后实际 Junction 或普通目录及其中文件均保留。
 - Source 排序：表头全部居中，Source 表头按钮三态循环（原序 → 升序 → 降序 → 原序），仅方向箭头无说明文字；排序纯函数 `sortSourceGroups` 单测覆盖数字自然序、空 Source 组末尾与组内顺序不变；偏好存 `localStorage` 键 `mkl.sourceSort`（`parseSourceSortMode` / `serializeSourceSortMode` 单测覆盖）；e2e `07` 用 `MKL_IMPORT_FILE` 导入多个 Source 组验证 `aria-sort`、`data-sort-state`、`rowspan` 分组，关闭后以同一 `appData` 重启恢复升序，最后切回原序并验证存储键被删除。
+- Target 排序：`group.ts` 的 `parseTargetOrder` / `serializeTargetOrder` / `applyTargetOrder` / `moveLinkInGroup` 单测覆盖非法值、失效 id、新 id 追加与边界；e2e `08` 用 `MKL_IMPORT_FILE` 导入同 Source 三条 + 另一 Source 一条，验证悬停显示箭头（`opacity 0→1`）、首末禁用、上下移只改组内顺序、不触发编辑弹窗、单 Target 无箭头，`localStorage["mkl.targetOrder"]` 写入并在重启后恢复顺序。
 - 依赖按模板 manifest 保留 `^` 范围，实际锁定版本以 `pnpm-lock.yaml` 为准。
 - 提权重启保持数据目录：UAC 提升后 `ELECTRON_RENDERER_URL` 丢失曾把 dev 实例误判为 release；改用 `process.defaultApp` 判 dev、通过 `--mkl-data-dir` 转发数据目录，日志路径改基于 `app.getAppPath()`，数据库打开失败显示错误框；不转发 dev server 地址（旧实例退出后 dev server 关闭，转发会白屏）；release 提权重启已手动验证正常，dev 下提权后加载已构建的 `out/renderer`（需先构建过）。

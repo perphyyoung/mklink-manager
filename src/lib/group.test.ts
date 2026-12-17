@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyTargetOrder,
   groupLinksBySource,
+  moveLinkInGroup,
   nextSourceSort,
   parseSourceSortMode,
+  parseTargetOrder,
   serializeSourceSortMode,
+  serializeTargetOrder,
   sortSourceGroups,
 } from "./group";
 import type { LinkView } from "./types";
@@ -138,5 +142,64 @@ describe("Source 三态排序", () => {
     expect(desc[2].links.map((link) => link.id)).toEqual([3]);
     expect(groups.map((group) => group.sourcePath)).toEqual(inputOrder);
     expect(groups.map((group) => group.links.map((link) => link.id))).toEqual(linksOrder);
+  });
+});
+
+function makeTargetOrderGroups() {
+  return groupLinksBySource([
+    view({ id: 1, sourcePath: "D:\\A", targetPath: "C:\\a" }),
+    view({ id: 2, sourcePath: "D:\\A", targetPath: "C:\\b" }),
+    view({ id: 3, sourcePath: "D:\\A", targetPath: "C:\\c" }),
+    view({ id: 4, sourcePath: "D:\\B", targetPath: "C:\\d" }),
+  ]);
+}
+
+describe("Target 组内顺序", () => {
+  it("parseTargetOrder 只接受正整数 id 数组，忽略非法结构与键", () => {
+    expect(parseTargetOrder(null)).toEqual({});
+    expect(parseTargetOrder("")).toEqual({});
+    expect(parseTargetOrder("not json")).toEqual({});
+    expect(parseTargetOrder("[]")).toEqual({});
+    expect(parseTargetOrder('{"d:\\\\a":[2,1,2,-1,0,"x",1.5,3]}')).toEqual({
+      "d:\\a": [2, 1, 3],
+    });
+    expect(parseTargetOrder('{"d:\\\\a":"bad","d:\\\\b":[],"__proto__":[1]}')).toEqual({});
+  });
+
+  it("serializeTargetOrder 省略空条目，全空返回 null", () => {
+    expect(serializeTargetOrder({})).toBeNull();
+    expect(serializeTargetOrder({ "d:\\a": [] })).toBeNull();
+    expect(serializeTargetOrder({ "d:\\a": [2, 1], "d:\\b": [] })).toBe('{"d:\\\\a":[2,1]}');
+    expect(parseTargetOrder(serializeTargetOrder({ "d:\\a": [2, 1] }))).toEqual({
+      "d:\\a": [2, 1],
+    });
+  });
+
+  it("applyTargetOrder 按存储顺序排列、新 id 追加末尾、失效 id 忽略且不改入参", () => {
+    const groups = makeTargetOrderGroups();
+    const input = groups[0].links.map((link) => link.id);
+    const applied = applyTargetOrder(groups, {
+      "d:\\a": [3, 99, 1],
+      "d:\\missing": [2, 1],
+    });
+    expect(applied.map((group) => group.links.map((link) => link.id))).toEqual([[3, 1, 2], [4]]);
+    expect(groups[0].links.map((link) => link.id)).toEqual(input);
+    expect(applied[1]).toBe(groups[1]);
+    const stale = applyTargetOrder(groups, { "d:\\a": [99] });
+    expect(stale[0].links.map((link) => link.id)).toEqual([1, 2, 3]);
+  });
+
+  it("moveLinkInGroup 只在组内上下交换，边界与未知 id 返回 null 且不改原组", () => {
+    const groups = makeTargetOrderGroups();
+    const group = groups[0];
+    const down = moveLinkInGroup(group, 1, "down");
+    expect(down?.links.map((link) => link.id)).toEqual([2, 1, 3]);
+    const up = down ? moveLinkInGroup(down, 3, "up") : null;
+    expect(up?.links.map((link) => link.id)).toEqual([2, 3, 1]);
+    expect(moveLinkInGroup(group, 1, "up")).toBeNull();
+    expect(moveLinkInGroup(group, 3, "down")).toBeNull();
+    expect(moveLinkInGroup(group, 99, "up")).toBeNull();
+    expect(moveLinkInGroup(group, 4, "up")).toBeNull();
+    expect(group.links.map((link) => link.id)).toEqual([1, 2, 3]);
   });
 });

@@ -11,6 +11,7 @@
 | `05-edit-link.spec.ts`           | 双击 / 右键编辑链接：预填、改名与改 Source、目标占用校验                                    |
 | `06-edit-rebuild.spec.ts`        | 编辑保存重建：记录不一致时直接保存重建、Target 不变只改 Source 重建                         |
 | `07-source-sort.spec.ts`         | 表头全居中、Source 三态排序（仅箭头 / `aria-sort` / `data-sort-state`）、重启恢复与原序删键 |
+| `08-target-order.spec.ts`        | 同 Source 内 Target 悬停上下移、边界禁用、不跨组、单 Target 无箭头、重启保留顺序            |
 
 ## 01-app-shell.spec.ts
 
@@ -81,6 +82,16 @@
 - 关闭应用后用同一 `appData` 重启（不再导入）→ 6 行 5 组自动恢复，`aria-sort="ascending"`、`data-sort-state="asc"`、顺序保持升序
 - 再点 → `aria-sort="descending"`、`data-sort-state="desc"`；组顺序 `gamma` / `beta` / `alpha\10` / `alpha\2` / 空 Source
 - 再点 → `aria-sort="none"`、`data-sort-state="original"`；恢复首次出现顺序，按钮文本仍只有表头名称，`localStorage["mkl.sourceSort"]` 被删除（`null`）
+
+## 08-target-order.spec.ts
+
+验证同一 Source 内 Target 上下移排序（`MKL_IMPORT_FILE` 导入 Source A 三条 Target + Source B 一条 Target）：
+
+- 初始顺序 `alpha` / `beta` / `gamma` / `zeta`，2 个 Source 单元格（Source A `rowspan="3"`，Source B `rowspan="1"`）；单 Target 组 `zeta` 无 `target-actions`
+- 悬停 `alpha` 的 Target 单元格前箭头栏 `opacity: 0`，悬停后 `opacity: 1`；首行上移禁用、下移可用
+- 点 `alpha` 下移 → 行顺序 `beta` / `alpha` / `gamma` / `zeta`，不弹出编辑弹窗；再悬停 `gamma`（末行）下移禁用、上移可用，点下移 → `beta` / `gamma` / `alpha` / `zeta`
+- 合并 Source `rowspan` 保持 `3`，`zeta` 仍无箭头；`localStorage["mkl.targetOrder"]` 为 `{"d:\\order\\source-a":[2,3,1]}`
+- 关闭应用后用同一 `appData` 重启 → 自动恢复 `beta` / `gamma` / `alpha` / `zeta`，首行上移仍禁用、`zeta` 仍无箭头
 
 ## 约定
 

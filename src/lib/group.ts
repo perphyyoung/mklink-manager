@@ -11,12 +11,99 @@ export type SourceSortMode = "original" | "asc" | "desc";
 
 export const SOURCE_SORT_STORAGE_KEY = "mkl.sourceSort";
 
+export type TargetMoveDirection = "up" | "down";
+export type TargetOrderMap = Record<string, number[]>;
+
+export const TARGET_ORDER_STORAGE_KEY = "mkl.targetOrder";
+
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 export function parseSourceSortMode(raw: string | null): SourceSortMode {
   return raw === "asc" || raw === "desc" ? raw : "original";
 }
 
 export function serializeSourceSortMode(mode: SourceSortMode): string | null {
   return mode === "original" ? null : mode;
+}
+
+export function parseTargetOrder(raw: string | null): TargetOrderMap {
+  if (raw === null || raw.trim() === "") return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  const result: TargetOrderMap = {};
+  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if (UNSAFE_KEYS.has(key) || !Array.isArray(value)) continue;
+    const seen = new Set<number>();
+    const ids: number[] = [];
+    for (const item of value) {
+      if (typeof item !== "number" || !Number.isInteger(item) || item <= 0 || seen.has(item)) {
+        continue;
+      }
+      seen.add(item);
+      ids.push(item);
+    }
+    if (ids.length > 0) result[key] = ids;
+  }
+  return result;
+}
+
+export function serializeTargetOrder(map: TargetOrderMap): string | null {
+  const cleaned: TargetOrderMap = {};
+  for (const [key, ids] of Object.entries(map)) {
+    if (UNSAFE_KEYS.has(key)) continue;
+    const seen = new Set<number>();
+    const valid: number[] = [];
+    for (const item of ids) {
+      if (typeof item === "number" && Number.isInteger(item) && item > 0 && !seen.has(item)) {
+        seen.add(item);
+        valid.push(item);
+      }
+    }
+    if (valid.length > 0) cleaned[key] = valid;
+  }
+  if (Object.keys(cleaned).length === 0) return null;
+  return JSON.stringify(cleaned);
+}
+
+export function applyTargetOrder(groups: LinkGroup[], orderMap: TargetOrderMap): LinkGroup[] {
+  return groups.map((group) => {
+    const stored = orderMap[group.key];
+    if (!stored || stored.length === 0) return group;
+    const byId = new Map(group.links.map((link) => [link.id, link]));
+    const ordered: LinkView[] = [];
+    for (const id of stored) {
+      const link = byId.get(id);
+      if (link) {
+        ordered.push(link);
+        byId.delete(id);
+      }
+    }
+    if (ordered.length === 0) return group;
+    for (const link of group.links) {
+      if (byId.has(link.id)) ordered.push(link);
+    }
+    return { ...group, links: ordered };
+  });
+}
+
+export function moveLinkInGroup(
+  group: LinkGroup,
+  linkId: number,
+  direction: TargetMoveDirection,
+): LinkGroup | null {
+  const index = group.links.findIndex((link) => link.id === linkId);
+  if (index < 0) return null;
+  const nextIndex = direction === "up" ? index - 1 : index + 1;
+  if (nextIndex < 0 || nextIndex >= group.links.length) return null;
+  const links = group.links.slice();
+  const [moved] = links.splice(index, 1);
+  links.splice(nextIndex, 0, moved);
+  return { ...group, links };
 }
 
 export function nextSourceSort(mode: SourceSortMode): SourceSortMode {

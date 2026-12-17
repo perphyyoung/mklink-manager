@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import {
+  applyTargetOrder,
+  moveLinkInGroup,
   nextSourceSort,
   parseSourceSortMode,
+  parseTargetOrder,
   serializeSourceSortMode,
+  serializeTargetOrder,
   sortSourceGroups,
   SOURCE_SORT_STORAGE_KEY,
+  TARGET_ORDER_STORAGE_KEY,
   type LinkGroup,
   type SourceSortMode,
+  type TargetMoveDirection,
+  type TargetOrderMap,
 } from "../lib/group";
 import { linkKindText, linkStateTone, sourceDisplayPath } from "../lib/state";
 import type { LinkStateCode, LinkView } from "../lib/types";
@@ -39,8 +46,28 @@ function saveSourceSort(mode: SourceSortMode): void {
   }
 }
 
+function loadTargetOrder(): TargetOrderMap {
+  try {
+    return parseTargetOrder(localStorage.getItem(TARGET_ORDER_STORAGE_KEY));
+  } catch {
+    return {};
+  }
+}
+
+function saveTargetOrder(map: TargetOrderMap): void {
+  try {
+    const value = serializeTargetOrder(map);
+    if (value === null) localStorage.removeItem(TARGET_ORDER_STORAGE_KEY);
+    else localStorage.setItem(TARGET_ORDER_STORAGE_KEY, value);
+  } catch {
+    /* 存储不可用时保留本次会话顺序 */
+  }
+}
+
 const sourceSort = ref<SourceSortMode>(loadSourceSort());
-const displayGroups = computed(() => sortSourceGroups(props.groups, sourceSort.value));
+const targetOrder = ref<TargetOrderMap>(loadTargetOrder());
+const orderedGroups = computed(() => applyTargetOrder(props.groups, targetOrder.value));
+const displayGroups = computed(() => sortSourceGroups(orderedGroups.value, sourceSort.value));
 const sourceAriaSort = computed(() =>
   sourceSort.value === "asc" ? "ascending" : sourceSort.value === "desc" ? "descending" : "none",
 );
@@ -49,6 +76,21 @@ function toggleSourceSort(): void {
   const next = nextSourceSort(sourceSort.value);
   sourceSort.value = next;
   saveSourceSort(next);
+}
+
+function moveTarget(group: LinkGroup, link: LinkView, direction: TargetMoveDirection): void {
+  const moved = moveLinkInGroup(group, link.id, direction);
+  if (!moved) return;
+  const next: TargetOrderMap = {
+    ...targetOrder.value,
+    [group.key]: moved.links.map((item) => item.id),
+  };
+  targetOrder.value = next;
+  saveTargetOrder(next);
+}
+
+function stopRowEvent(event: Event): void {
+  event.stopPropagation();
 }
 
 function rowClass(link: LinkView): string {
@@ -259,9 +301,64 @@ function sourceText(sourcePath: string): string {
             </button>
           </div>
         </td>
-        <td class="border-r border-r-slate-800 px-3 py-2 align-top" data-testid="target-cell">
-          <div class="min-w-0" :title="link.targetPath">
-            <PathText :text="link.targetPath" tone="target" />
+        <td
+          class="group/target border-r border-r-slate-800 px-3 py-2 align-top"
+          data-testid="target-cell"
+        >
+          <div class="flex items-start gap-1">
+            <div class="min-w-0 flex-1" :title="link.targetPath">
+              <PathText :text="link.targetPath" tone="target" />
+            </div>
+            <div
+              v-if="group.links.length > 1"
+              data-testid="target-actions"
+              class="pointer-events-none flex w-[52px] shrink-0 items-center justify-end gap-0.5 opacity-0 transition-opacity group-hover/target:pointer-events-auto group-hover/target:opacity-100 group-focus-within/target:pointer-events-auto group-focus-within/target:opacity-100 motion-reduce:transition-none"
+            >
+              <button
+                type="button"
+                aria-label="上移 Target"
+                data-testid="move-target-up"
+                :disabled="index === 0"
+                class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-sky-300 focus-visible:outline-2 focus-visible:outline-sky-500 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400"
+                @click.stop="moveTarget(group, link, 'up')"
+                @dblclick="stopRowEvent"
+              >
+                <svg
+                  class="h-3.5 w-3.5"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M8 13V3M4.5 6.5L8 3l3.5 3.5" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                aria-label="下移 Target"
+                data-testid="move-target-down"
+                :disabled="index === group.links.length - 1"
+                class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-sky-300 focus-visible:outline-2 focus-visible:outline-sky-500 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400"
+                @click.stop="moveTarget(group, link, 'down')"
+                @dblclick="stopRowEvent"
+              >
+                <svg
+                  class="h-3.5 w-3.5"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M8 3v10M4.5 9.5L8 13l3.5-3.5" />
+                </svg>
+              </button>
+            </div>
           </div>
         </td>
         <td class="border-r border-r-slate-800 px-3 py-2 text-center align-top">
